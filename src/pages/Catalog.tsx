@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -90,6 +90,22 @@ export function Component() {
   );
   const view = params.get('vista');
   const grid = view === 'grade' || (view !== 'estante' && defaultGrid());
+  const gridList = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const list = gridList.current;
+    if (!list || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.setAttribute('data-photo-ready', '');
+          observer.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: '320px 0px' });
+    list.setAttribute('data-defer-photos', '');
+    for (const row of list.children) observer.observe(row);
+    return () => observer.disconnect();
+  }, [grid, materials]);
   function setGrid(enabled: boolean) {
     const next = nextFilters();
     next.set('vista', enabled ? 'grade' : 'estante');
@@ -228,7 +244,7 @@ export function Component() {
       {materials.items.length === 0 ? (
         <StatePanel kind="empty" reset={filtered ? resetFilters : undefined} />
       ) : grid ? (
-        <ul className="material-grid">
+        <ul className="material-grid" ref={gridList}>
           {materials.items.map((material) => (
             <li key={material.id}>
               <Link

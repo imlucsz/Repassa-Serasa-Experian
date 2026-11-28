@@ -1,0 +1,56 @@
+[
+  {
+    "version": "12.8.2",
+    "browser": "159.0.8154.6",
+    "score": 75,
+    "lcp": 4814.25555,
+    "cls": 0.003418911922071199,
+    "tbt": 51,
+    "mainThread": 2433.6679999999997,
+    "warnings": [],
+    "throttling": {
+      "rttMs": 150,
+      "throughputKbps": 1638.4,
+      "requestLatencyMs": 562.5,
+      "downloadThroughputKbps": 1474.5600000000002,
+      "uploadThroughputKbps": 675,
+      "cpuSlowdownMultiplier": 4
+    }
+  },
+  {
+    "version": "12.8.2",
+    "browser": "159.0.8154.6",
+    "score": 76,
+    "lcp": 4582.60635,
+    "cls": 0.008191745225978698,
+    "tbt": 0,
+    "mainThread": 573.1400000000003,
+    "warnings": [],
+    "throttling": {
+      "rttMs": 150,
+      "throughputKbps": 1638.4,
+      "requestLatencyMs": 562.5,
+      "downloadThroughputKbps": 1474.5600000000002,
+      "uploadThroughputKbps": 675,
+      "cpuSlowdownMultiplier": 4
+    }
+  },
+  {
+    "version": "12.8.2",
+    "browser": "159.0.8154.6",
+    "score": 76,
+    "lcp": 4582.8826500000005,
+    "cls": 0.008191745225978698,
+    "tbt": 0,
+    "mainThread": 597.3719999999998,
+    "warnings": [],
+    "throttling": {
+      "rttMs": 150,
+      "throughputKbps": 1638.4,
+      "requestLatencyMs": 562.5,
+      "downloadThroughputKbps": 1474.5600000000002,
+      "uploadThroughputKbps": 675,
+      "cpuSlowdownMultiplier": 4
+    }
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "coldGrid": [
+    {
+      "requests": 11,
+      "payload": 975657
+    },
+    {
+      "requests": 11,
+      "payload": 975657
+    },
+    {
+      "requests": 11,
+      "payload": 975657
+    }
+  ],
+  "gridAfterJump": {
+    "requests": 11,
+    "payload": 975657
+  },
+  "activity": {
+    "FireAnimationFrame": {
+      "count": 52,
+      "ms": 38.294
+    },
+    "Layout": {
+      "count": 2,
+      "ms": 2.22
+    },
+    "Paint": {
+      "count": 22,
+      "ms": 13.983
+    },
+    "UpdateLayoutTree": {
+      "count": 54,
+      "ms": 40.02100000000001
+    }
+  },
+  "leaving": {
+    "start": 55,
+    "stageBelowFold": true
+  },
+  "offscreenFrames": 58,
+  "idle": 0,
+  "shelvesAfterUnmount": 0,
+  "postGc": {
+    "documents": 1,
+    "nodes": 584,
+    "jsEventListeners": 228
+  }
+}

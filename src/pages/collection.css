@@ -267,6 +267,9 @@
 .material-grid li > a {
   display: block;
 }
+.material-grid[data-defer-photos] > li:not([data-photo-ready]) .jacket-photo {
+  display: none;
+}
 
 .material-grid h2 {
   font-size: clamp(1.2rem, 1.7vw, 1.65rem);

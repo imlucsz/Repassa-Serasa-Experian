@@ -1,0 +1,534 @@
+{
+  "browser": "159.0.8154.6",
+  "gpu": [
+    "AMD Radeon(TM) Graphics",
+    "Microsoft Basic Render Driver"
+  ],
+  "bundles": {
+    "js": {
+      "count": 33,
+      "bytes": 492799,
+      "gzip": 162942
+    },
+    "css": {
+      "count": 10,
+      "bytes": 77989,
+      "gzip": 24070
+    }
+  },
+  "runs": [
+    {
+      "i": 0,
+      "width": 1440,
+      "homeTrace": {
+        "Layout": {
+          "count": 0,
+          "ms": 0
+        },
+        "UpdateLayoutTree": {
+          "count": 74,
+          "ms": 16.120999999999995
+        },
+        "FunctionCall": {
+          "count": 775,
+          "ms": 31.477999999999923
+        },
+        "Paint": {
+          "count": 298,
+          "ms": 21.779000000000003
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 5.710999999999998
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 7251327,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 8065341,
+        "frames": 60,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          48,
+          48
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 13,
+        "heap": 9119388,
+        "frames": 60,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          48,
+          48
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    },
+    {
+      "i": 0,
+      "width": 390,
+      "homeTrace": {
+        "Layout": {
+          "count": 8,
+          "ms": 11.277
+        },
+        "UpdateLayoutTree": {
+          "count": 69,
+          "ms": 55.58400000000001
+        },
+        "FunctionCall": {
+          "count": 693,
+          "ms": 123.88300000000027
+        },
+        "Paint": {
+          "count": 270,
+          "ms": 67.16900000000004
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 20.921999999999997
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 6,
+        "photoBytes": 740970,
+        "transferBytes": 742770,
+        "images": 46,
+        "heap": 7678314,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 46,
+        "heap": 7542999,
+        "frames": 58,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          256,
+          248
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 13,
+        "heap": 8577821,
+        "frames": 58,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          256,
+          248,
+          24,
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    },
+    {
+      "i": 1,
+      "width": 1440,
+      "homeTrace": {
+        "Layout": {
+          "count": 0,
+          "ms": 0
+        },
+        "UpdateLayoutTree": {
+          "count": 74,
+          "ms": 13.603
+        },
+        "FunctionCall": {
+          "count": 775,
+          "ms": 26.693000000000026
+        },
+        "Paint": {
+          "count": 291,
+          "ms": 18.881000000000004
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 4.7059999999999995
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 7254010,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 8051853,
+        "frames": 61,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 13,
+        "heap": 9102172,
+        "frames": 61,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    },
+    {
+      "i": 1,
+      "width": 390,
+      "homeTrace": {
+        "Layout": {
+          "count": 8,
+          "ms": 10.835
+        },
+        "UpdateLayoutTree": {
+          "count": 69,
+          "ms": 54.90800000000002
+        },
+        "FunctionCall": {
+          "count": 693,
+          "ms": 122.85600000000031
+        },
+        "Paint": {
+          "count": 270,
+          "ms": 69.24700000000003
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 19.698999999999995
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 6,
+        "photoBytes": 740970,
+        "transferBytes": 742770,
+        "images": 46,
+        "heap": 7651923,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 46,
+        "heap": 7709301,
+        "frames": 60,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          32,
+          24
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 13,
+        "heap": 8746327,
+        "frames": 60,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          32,
+          24,
+          24,
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    },
+    {
+      "i": 2,
+      "width": 1440,
+      "homeTrace": {
+        "Layout": {
+          "count": 0,
+          "ms": 0
+        },
+        "UpdateLayoutTree": {
+          "count": 74,
+          "ms": 15.496999999999996
+        },
+        "FunctionCall": {
+          "count": 775,
+          "ms": 29.78299999999999
+        },
+        "Paint": {
+          "count": 292,
+          "ms": 20.491999999999994
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 5.509999999999999
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 7257531,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 46,
+        "heap": 8083446,
+        "frames": 61,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 11,
+        "photoBytes": 975657,
+        "transferBytes": 978957,
+        "images": 13,
+        "heap": 9146245,
+        "frames": 61,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    },
+    {
+      "i": 2,
+      "width": 390,
+      "homeTrace": {
+        "Layout": {
+          "count": 8,
+          "ms": 11.825999999999999
+        },
+        "UpdateLayoutTree": {
+          "count": 69,
+          "ms": 54.071000000000005
+        },
+        "FunctionCall": {
+          "count": 693,
+          "ms": 125.5220000000002
+        },
+        "Paint": {
+          "count": 270,
+          "ms": 70.07200000000007
+        },
+        "FireAnimationFrame": {
+          "count": 97,
+          "ms": 22.45600000000002
+        }
+      },
+      "home": {
+        "scrolls": 96,
+        "reads": 0,
+        "commits": 8,
+        "filmRequests": 0,
+        "violations": []
+      },
+      "shelf": {
+        "photos": 6,
+        "photoBytes": 740970,
+        "transferBytes": 742770,
+        "images": 46,
+        "heap": 7383342,
+        "frames": 2,
+        "reads": 0,
+        "commits": 5,
+        "scrolls": 0,
+        "events": [],
+        "violations": []
+      },
+      "idleFrames": 0,
+      "moved": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 46,
+        "heap": 7877720,
+        "frames": 60,
+        "reads": 0,
+        "commits": 6,
+        "scrolls": 1,
+        "events": [
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "caption": "Caderno de estudo 2",
+      "grid": {
+        "photos": 7,
+        "photoBytes": 919149,
+        "transferBytes": 921249,
+        "images": 13,
+        "heap": 8914470,
+        "frames": 60,
+        "reads": 0,
+        "commits": 7,
+        "scrolls": 1,
+        "events": [
+          24,
+          24,
+          24,
+          24,
+          24
+        ],
+        "violations": []
+      },
+      "afterUnmount": {
+        "shelves": 0,
+        "idleFrames": 0
+      }
+    }
+  ]
+}
