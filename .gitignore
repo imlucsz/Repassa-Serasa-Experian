@@ -44,3 +44,8 @@ test-results/
 # Local Graphify knowledge-graph output (regenerate on demand)
 /.graphify/
 /graphify-out/
+
+# Owner-operated backup artifacts are sensitive and must stay outside Git
+*.pgdump
+repassa-db-*.manifest.json
+repassa-storage-*.manifest.json

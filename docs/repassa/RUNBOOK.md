@@ -19,6 +19,7 @@ Nothing here authorizes deploying, merging or mutating production — owner appr
 | Swagger | `/api/docs` → 404 | consistent with `SWAGGER_ENABLED=false` |
 | CORS | exact Vercel origin receives credentialed CORS; foreign origin receives no `Access-Control-Allow-Origin` | same-origin browser path does not require CORS |
 | Storage | owner-confirmed Supabase `repassa-uploads`: private (`public=false`), zero Storage policies, JPEG/PNG/WebP | public image bytes are served through authorized backend proxy |
+| Backup/DR | owner-operated Free-tier workflow documented in `BACKUP-RECOVERY.md` | synthetic RC-07 restore proof passed; real production backup/rehearsal remains owner-approved execution |
 | Demo content | 12 public AVAILABLE materials at one institution | provenance/authorization review in `evidence/rc-06/` |
 
 ## 2. Deploy / redeploy steps
@@ -103,15 +104,19 @@ When overriding launcher ports, set the matching `JOURNEY_BASE`, `JOURNEY_API` a
 5. **Migrations on boot:** `db:migrate:deploy` runs inside the build command — a failed migration fails the deploy (safe), but roll-forward is the recovery path (see §6). Exact production migration rows cannot be verified externally and remain an owner-only read-only check.
 6. **Cold starts on free plan:** first request after idle can take tens of seconds — unacceptable mid-demo without warm-up; keep a tab open or upgrade plan (owner decision).
 
-## 6. Rollback strategy
+## 6. Rollback and disaster-recovery strategy
 
 - **App regression:** redeploy previous Render commit (dashboard → deploy history) — schema stays compatible because migrations are additive for this MVP; verify with smoke.mjs.
-- **Bad migration:** no `migrate reset` in shared/prod DBs; ship a corrective migration (`migrate dev` locally → PR → deploy). Snapshot/backup before any destructive statement.
+- **Bad migration:** no `migrate reset` in shared/prod DBs; ship a corrective migration (`migrate dev` locally → PR → deploy). Take a verified backup before any destructive statement.
 - **Vercel regression:** instant rollback via deployment list → promote previous production deployment; `vercel.json` moves with the repo state.
+- **Database content recovery:** restore a verified owner-operated `.pgdump` only into a fresh empty replacement database using `BACKUP-RECOVERY.md` §6; never overwrite production in place.
+- **Storage object recovery:** restore a verified private object export only into a fresh empty private bucket using `BACKUP-RECOVERY.md` §7, then run the database-to-object relationship check.
+- **Full disaster recovery:** code rollback, database recovery and Storage recovery are separate layers; use the coordinated cutover/session guidance in `BACKUP-RECOVERY.md` §8–§11.
 - **Auth lockout after deploy:** access tokens are stateless JWT (≤15min); refresh families persist in DB — worst case users re-login, no data loss.
 
 ## 7. Demo preparation checklist (isolated environment)
 
+- [ ] Verified pre-presentation backup taken and encrypted per `BACKUP-RECOVERY.md` §4–§5
 - [ ] Disposable or staging DB migrated (`db:migrate:deploy`), **seed only with owner consent**
 - [ ] Admin provisioned via §3 (password captured once, stored in password manager)
 - [ ] Synthetic personas: student donor, institutional staff, reservist, second institution for tenant demo

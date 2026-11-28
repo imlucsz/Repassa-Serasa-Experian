@@ -14,6 +14,7 @@ Snapshot: main tree `f57b6907fb1992def0049b8cd9cfe76da0466cf7` (inspected 19/11/
 | API.md / contracts/openapi.yaml | shared contract baseline v0.1 |
 | SECURITY.md | auth, privacy, abuse, data handling |
 | TESTING.md | executable and manual quality gates |
+| BACKUP-RECOVERY.md | owner-operated Free-tier backup, restore and DR procedure |
 | GIT_WORKFLOW.md | branches, hooks, PRs, rulesets |
 | ROADMAP.md / STATUS.md | tasks and evidence/progress |
 | DECISIONS.md | confirmed vs proposed and unknown |
