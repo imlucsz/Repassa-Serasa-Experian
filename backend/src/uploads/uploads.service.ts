@@ -38,9 +38,10 @@ export function immutableImageETag(upload: { key: string; contentType: string; s
 }
 
 /** RFC weak comparison used by If-None-Match for safe retrieval methods. */
-export function ifNoneMatchMatches(header: string | undefined, etag: string): boolean {
+export function ifNoneMatchMatches(header: string | string[] | undefined, etag: string): boolean {
   if (!header) return false;
-  return header.split(',').some((rawCandidate) => {
+  const candidates = Array.isArray(header) ? header.join(',') : header;
+  return candidates.split(',').some((rawCandidate) => {
     const candidate = rawCandidate.trim();
     if (candidate === '*') return true;
     const comparable = candidate.startsWith('W/') ? candidate.slice(2).trim() : candidate;
