@@ -1,0 +1,166 @@
+{
+  "reportVersion": 1,
+  "generatedAt": "2026-11-28T18:50:19.597Z",
+  "syntheticOnly": true,
+  "productionAccessed": false,
+  "repository": "imlucsz/Repassa-Serasa-Experian",
+  "tools": {
+    "node": "v24.14.0",
+    "postgresClient": "PostgreSQL 16.16 pg_dump/pg_restore/psql (checksum-verified EDB zip during validation)",
+    "embeddedPostgres": "16.16.0-beta.19 disposable clusters"
+  },
+  "database": {
+    "backupExit": 0,
+    "restoreExit": 0,
+    "restoreElapsedMs": 114,
+    "rowCounts": {
+      "users": 2,
+      "uploads": 1,
+      "materials": 1,
+      "memberships": 1,
+      "audit_events": 1,
+      "institutions": 1,
+      "reservations": 1,
+      "refresh_sessions": 1,
+      "_prisma_migrations": 2
+    },
+    "migrationNames": [
+      "20261120014024_init",
+      "20261124230000_institution_approval_status"
+    ],
+    "migrationDeployAfterRestoreExit": 0,
+    "foreignKeys": 14,
+    "invalidConstraints": 0
+  },
+  "storage": {
+    "backupExit": 0,
+    "resumeBackupExit": 0,
+    "resumeUsedVerifiedExistingFiles": true,
+    "restoreExit": 0,
+    "transientReadbackFailuresAfterSuccessfulUpload": "two injected failures recovered through readback retries without repeated upload",
+    "ownerLocalStorageDoubleRestoreExit": 0,
+    "objectsExported": 2,
+    "bytesExported": 56,
+    "checksumAlgorithm": "sha256 recorded; md5/eTag compared when available",
+    "relationshipCheck": "passed with one intentional synthetic orphan warning"
+  },
+  "applicationRecovery": {
+    "health": "passed",
+    "login": "passed with synthetic seeded account",
+    "materialDetail": "passed",
+    "imageBytes": "passed exact byte comparison",
+    "imageSha256": "499af7b940c9579b2062696bdabd7b849ac18c9246e6f5abf6c5a52d4de43850"
+  },
+  "failureChecks": [
+    {
+      "label": "corrupted database archive rejected",
+      "passed": true,
+      "expectedFailure": "/checksum\\/size|corrupted|mismatched/iu"
+    },
+    {
+      "label": "backup output inside Git worktree refused",
+      "passed": true,
+      "expectedFailure": "/outside every RePassa repository worktree/iu"
+    },
+    {
+      "label": "credentialed URL as command-line argument refused",
+      "passed": true,
+      "expectedFailure": "/never as a command-line argument|Do not pass a credentialed/iu"
+    },
+    {
+      "label": "storage object checksum mismatch detected",
+      "passed": true,
+      "expectedFailure": "/checksum mismatch|Storage backup incomplete/iu"
+    },
+    {
+      "label": "incomplete storage download detected",
+      "passed": true,
+      "expectedFailure": "/incomplete download|Storage backup incomplete/iu"
+    },
+    {
+      "label": "public Storage bucket refused",
+      "passed": true,
+      "expectedFailure": "/not private|refusing to continue/iu"
+    },
+    {
+      "label": "authenticated Storage redirect refused",
+      "passed": true,
+      "expectedFailure": "/unexpected redirect|refusing to forward credentials/iu"
+    },
+    {
+      "label": "missing database restore target identity refused",
+      "passed": true,
+      "expectedFailure": "/--target-kind must be|refusing an ambiguous restore destination/iu"
+    },
+    {
+      "label": "ambiguous remote database destination refused",
+      "passed": true,
+      "expectedFailure": "/ambiguous remote restore target|production database identity/iu"
+    },
+    {
+      "label": "weak remote PostgreSQL TLS mode refused",
+      "passed": true,
+      "expectedFailure": "/sslmode=verify-full or verify-ca|remote PostgreSQL TLS/iu"
+    },
+    {
+      "label": "known production database destination rejected",
+      "passed": true,
+      "expectedFailure": "/known production database identity|overwrite or mutate production/iu"
+    },
+    {
+      "label": "known production Storage destination rejected",
+      "passed": true,
+      "expectedFailure": "/known production Supabase Storage project|production/iu"
+    },
+    {
+      "label": "missing database-referenced storage object rejected",
+      "passed": true,
+      "expectedFailure": "/backup-set verification failed/iu"
+    },
+    {
+      "label": "incomplete Storage manifest cannot verify successfully",
+      "passed": true,
+      "expectedFailure": "/incomplete or records failures|backup-set verification failed/iu"
+    },
+    {
+      "label": "incomplete database manifest cannot verify successfully",
+      "passed": true,
+      "expectedFailure": "/database manifest is incomplete|backup-set verification failed/iu"
+    },
+    {
+      "label": "backup-set corrupted database archive rejected",
+      "passed": true,
+      "expectedFailure": "/checksum\\/size|backup-set verification failed/iu"
+    },
+    {
+      "label": "backup-set corrupted object checksum rejected",
+      "passed": true,
+      "expectedFailure": "/checksum mismatch|backup-set verification failed/iu"
+    }
+  ],
+  "securityChecks": {
+    "backupOutsideGitWorktreeEnforced": true,
+    "credentialedCommandLineRejected": true,
+    "corruptedDumpRejected": true,
+    "missingStorageObjectRejected": true,
+    "mismatchedStorageChecksumRejected": true,
+    "publicStorageBucketRejected": true,
+    "authenticatedStorageRedirectRefused": true,
+    "ambiguousRestoreDestinationRejected": true,
+    "knownProductionDestinationsRejected": true,
+    "backupSetArtifactVerificationPassed": true,
+    "incompleteManifestRejected": true,
+    "credentialMaterialAbsentFromObservedToolOutput": true,
+    "noProductionObjectsModified": true
+  },
+  "cleanup": {
+    "temporaryRootRemoved": true,
+    "disposablePostgresStopped": true,
+    "mockStorageStopped": true
+  },
+  "limitations": [
+    "Storage and database snapshots are separate and therefore not one atomic point-in-time backup.",
+    "Synthetic storage double emulates the Supabase REST shape; production execution remains owner-operated and requires explicit approval.",
+    "The scripts do not encrypt artifacts themselves; owner-controlled encrypted storage is mandatory."
+  ]
+}

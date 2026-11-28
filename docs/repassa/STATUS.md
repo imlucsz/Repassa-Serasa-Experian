@@ -4,7 +4,8 @@ Base verificada em 28/11/2026: `016a026`. Meta de MVP integrado em 07/12 e apres
 
 | ID | Status | Evidence / blocker |
 |---|---|---|
-| RC-06 | Aguardando revisão | Validação final read-only de produção e fechamento de release; evidência consolidada em `evidence/rc-06/`. |
+| RC-07 | Aguardando revisão | Backup/DR Free-tier com ferramentas owner-operated e verificação sintética end-to-end; evidência em `evidence/rc-07/` e runbook em `BACKUP-RECOVERY.md`. |
+| RC-06 | merged (PR #41) | Validação final read-only de produção e fechamento de release; evidência consolidada em `evidence/rc-06/`. |
 | RC-05 | merged (PR #40, `016a026`) | Validação integrada final em `17111e6`; evidência consolidada em `evidence/rc-05/`. |
 | RC-03/RC-03b | merged (PR #37, `17111e6`) | hardening de uploads privados, reset administrativo e harness controlado/descartável verificado |
 | RC-04 | merged (PR #39, `30fb572`) | integridade Prisma e remediação de dependências; evidência em `evidence/rc-04/` |

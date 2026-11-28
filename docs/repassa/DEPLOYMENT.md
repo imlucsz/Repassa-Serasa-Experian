@@ -24,7 +24,7 @@ Exact risks on Render's standard (non-disk) web service filesystem:
 
 - **Total loss on restart/redeploy**: ephemeral containers wake to a clean
   image — all uploaded photos are permanently deleted while their keys remain
-  referenced by `material_photos`/`uploads` rows, producing dangling 404s.
+  referenced by `materials.image_key`/`uploads` rows, producing dangling 404s.
 - **Multi-instance inconsistency**: a photo written to instance A is invisible
   to instance B; the DB says it exists, the serving instance disagrees.
 - **No backup/DR**: ephemeral disk is outside snapshot/backup scope.
@@ -59,6 +59,19 @@ Required env when `STORAGE_DRIVER=supabase`: `SUPABASE_URL` (https),
 
 Migration of pre-DEV-05 local objects: re-upload fixtures or accept loss —
 no production data existed when the switch was made.
+
+## 2.1 Backup and disaster recovery (RC-07)
+
+Supabase Free does not provide scheduled downloadable backups or PITR for this
+project, and database backups never include Storage object bytes. The approved
+Free-tier control is the owner-operated logical PostgreSQL plus private-object
+workflow in `BACKUP-RECOVERY.md`: weekly backups, pre-deployment backups, a
+verified write-frozen backup before the presentation, encrypted primary and
+separate copies, and restore only into fresh empty replacement targets.
+
+Backup/restore scripts must never be pointed at production for overwrite-style
+recovery. They preserve the private bucket model and do not require Storage
+policies, S3 keys, paid add-ons or public object access.
 
 ## 3. Same-origin Vercel → NestJS proxy, cookies and CORS
 
