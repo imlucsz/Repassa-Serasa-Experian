@@ -182,6 +182,14 @@ function CollectionShelf({ materials }: { materials: Material[] }) {
           previous.visibility = visibility;
         }
         if (!transform.visible) return;
+        // Native lazy loading alone sees the overlapping 3D copies as nearby.
+        // Admit the front and spine together, one spine ahead of the stage.
+        if (
+          Math.abs(transform.x) <= width / 2 + ws &&
+          !book.hasAttribute('data-photo-ready')
+        ) {
+          book.setAttribute('data-photo-ready', '');
+        }
         if (transform.transformString !== previous.transform) {
           book.style.transform = transform.transformString;
           previous.transform = transform.transformString;

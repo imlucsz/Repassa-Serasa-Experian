@@ -11,7 +11,6 @@ export function CinematicHome() {
   const user = useAuthUser();
   const [active, setActive] = useState(-1);
   const chapterRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const passedChapters = useRef<boolean[]>(chapters.map(() => false));
   const cardRef = useRef<HTMLDivElement>(null);
   const previousStamped = useRef(0);
   const stampedCount = active + 1;
@@ -46,22 +45,33 @@ export function CinematicHome() {
   }, []);
 
   useEffect(() => {
+    const items = chapterRefs.current.filter((item) => item !== null);
+    let tops: number[] = [];
+    let current = -1;
     function updateChapters() {
-      const midline = window.innerHeight / 2;
-      chapterRefs.current.forEach((item, index) => {
-        if (item)
-          passedChapters.current[index] =
-            item.getBoundingClientRect().top < midline;
-      });
-      const next = activeChapter(passedChapters.current);
-      setActive((current) => (current === next ? current : next));
+      const midline = window.scrollY + window.innerHeight / 2;
+      const next = activeChapter(tops.map((top) => top < midline));
+      if (next !== current) {
+        current = next;
+        setActive(next);
+      }
     }
-    updateChapters();
+    function measure() {
+      const scroll = window.scrollY;
+      tops = items.map((item) => item.getBoundingClientRect().top + scroll);
+      updateChapters();
+    }
+    // Font swaps, the account header and film feedback can move the chapters.
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    items.forEach((item) => observer.observe(item));
+    measure();
     window.addEventListener('scroll', updateChapters, { passive: true });
-    window.addEventListener('resize', updateChapters);
+    window.addEventListener('resize', measure);
     return () => {
+      observer.disconnect();
       window.removeEventListener('scroll', updateChapters);
-      window.removeEventListener('resize', updateChapters);
+      window.removeEventListener('resize', measure);
     };
   }, []);
 

@@ -297,6 +297,42 @@ test('keyboard reservation keeps one request, transfers focus and expires in pla
   expect(posts).toBe(1);
 });
 
+test('narrow shelf defers distant photos and loads them as the student browses', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const records = Array.from({ length: 20 }, (_, index) => {
+    const key = id.slice(0, -12) + String(index + 1).padStart(12, '0');
+    return { ...material, id: key, title: 'Caderno ' + index, imageUrl: '/api/v1/uploads/' + key + '.png' };
+  });
+  const photos = new Set();
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/v1/institutions?**', route => route.fulfill({
+    json: { items: [material.institution], total: 1, page: 1, pageSize: 50 },
+  }));
+  await page.route('**/api/v1/materials?**', route => route.fulfill({
+    json: { items: records, total: 20, page: 1, pageSize: 20 },
+  }));
+  await page.route('**/api/v1/uploads/**', route => {
+    photos.add(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      contentType: 'image/png',
+      // Generated 1 × 1 grayscale PNG.
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNYBAAApACjrZ/uRAAAAABJRU5ErkJggg==', 'base64'),
+    });
+  });
+  await page.goto('/catalogo?vista=estante');
+  const shelf = page.getByRole('region', { name: 'Estante de materiais' });
+  await expect(shelf).toBeVisible();
+  await expect.poll(() => photos.has(records[0].imageUrl)).toBe(true);
+  await page.waitForLoadState('networkidle');
+  expect(photos.has(records[10].imageUrl)).toBe(false);
+  for (let index = 1; index <= 10; index++) {
+    await shelf.press('ArrowRight');
+    await expect(shelf.getByRole('heading')).toHaveText(records[index].title);
+  }
+  await expect.poll(() => shelf.locator('.book-face img').nth(10).evaluate(img => img.naturalWidth)).toBe(1);
+});
+
 test('long records reflow with a supplied image and with a failed upload', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   const imageUrl = '/api/v1/uploads/' + id + '.jpg';

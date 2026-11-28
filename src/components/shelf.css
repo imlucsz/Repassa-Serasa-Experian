@@ -89,6 +89,9 @@
 .jacket-photo[hidden] {
   display: none;
 }
+.shelf-book:not([data-photo-ready]) :is(.jacket-photo, .spine-photo) {
+  display: none;
+}
 .jacket-art {
   position: relative;
   flex: 1;
