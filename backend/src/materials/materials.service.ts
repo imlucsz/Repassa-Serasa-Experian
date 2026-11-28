@@ -16,10 +16,11 @@ import {
   type MaterialDto,
 } from './material.mapper';
 import type { CatalogQueryDto, ManagedMaterialQueryDto } from './dto/material-query.dto';
-import type { DonationDto } from './dto/donation.dto';
+import type { DonationDto, EditMaterialDto } from './dto/donation.dto';
 
 const NOT_FOUND = 'Not found';
 const TRANSITION_CONFLICT = 'Material state does not allow this action';
+const VERSION_CONFLICT = 'Material changed since it was loaded';
 
 interface ManagedPage {
   items: ManagedMaterialDto[];
@@ -33,6 +34,7 @@ interface LockedMaterialRow {
   donorId: string;
   institutionId: string;
   status: MaterialStatus;
+  version: number;
 }
 
 /** Materials domain service — donation lifecycle + institution stock. */
@@ -193,7 +195,7 @@ export class MaterialsService {
       if (row.status !== 'PENDING_RECEIPT') throw new ConflictException(TRANSITION_CONFLICT);
       const updated = await tx.material.update({
         where: { id: row.id },
-        data: { status: 'CANCELED' },
+        data: { status: 'CANCELED', version: { increment: 1 } },
         include: { institution: true },
       });
       await tx.auditEvent.create({
@@ -246,6 +248,101 @@ export class MaterialsService {
   }
 
   /**
+   * Staff correction of mutable metadata while the item is still operationally
+   * editable (PENDING_RECEIPT or AVAILABLE). The material row lock serializes
+   * the edit with receive/reject/cancel/reserve/pickup/expiry; expectedVersion
+   * prevents a stale staff screen from silently overwriting a newer edit or
+   * state transition. Ownership, donor, image, receipt and status fields are
+   * absent from the DTO and can never be changed here.
+   */
+  async editMaterial(
+    staff: AuthenticatedUser,
+    institutionId: string,
+    id: string,
+    dto: EditMaterialDto,
+  ): Promise<ManagedMaterialDto> {
+    const hasEditableField =
+      dto.title !== undefined ||
+      dto.description !== undefined ||
+      dto.category !== undefined ||
+      dto.condition !== undefined;
+    if (!hasEditableField) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        fieldErrors: { body: ['at least one editable field is required'] },
+      });
+    }
+
+    const material = await this.prisma.$transaction(async (tx) => {
+      const row = await this.lockMaterial(tx, id);
+      if (!row || row.institutionId !== institutionId) throw new NotFoundException(NOT_FOUND);
+      if (row.status !== 'PENDING_RECEIPT' && row.status !== 'AVAILABLE') {
+        throw new ConflictException(TRANSITION_CONFLICT);
+      }
+
+      // The row lock above makes this re-read stable for the rest of the tx.
+      const current = await tx.material.findUnique({
+        where: { id: row.id },
+        include: { institution: true },
+      });
+      if (!current) throw new NotFoundException(NOT_FOUND);
+      if (current.version !== dto.expectedVersion) throw new ConflictException(VERSION_CONFLICT);
+
+      const data: Prisma.MaterialUpdateInput = {};
+      const changedFields: Array<'title' | 'description' | 'category' | 'condition'> = [];
+      const before: Record<string, string> = {};
+      const after: Record<string, string> = {};
+
+      if (dto.title !== undefined && dto.title !== current.title) {
+        data.title = dto.title;
+        changedFields.push('title');
+        before.title = current.title;
+        after.title = dto.title;
+      }
+      if (dto.description !== undefined && dto.description !== current.description) {
+        data.description = dto.description;
+        changedFields.push('description');
+        before.description = current.description;
+        after.description = dto.description;
+      }
+      if (dto.category !== undefined && dto.category !== current.category) {
+        data.category = dto.category;
+        changedFields.push('category');
+        before.category = current.category;
+        after.category = dto.category;
+      }
+      if (dto.condition !== undefined && dto.condition !== current.condition) {
+        data.condition = dto.condition;
+        changedFields.push('condition');
+        before.condition = current.condition;
+        after.condition = dto.condition;
+      }
+
+      // No-op correction: return the current row without touching updatedAt,
+      // version or the append-only audit stream.
+      if (changedFields.length === 0) return current;
+
+      data.version = { increment: 1 };
+      const updated = await tx.material.update({
+        where: { id: row.id },
+        data,
+        include: { institution: true },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: staff.id,
+          institutionId,
+          materialId: row.id,
+          action: 'material.edit',
+          metadata: { changedFields, before, after } as Prisma.InputJsonValue,
+        },
+      });
+      return updated;
+    });
+    return toManagedMaterialDto(material);
+  }
+
+  /**
    * Staff receipt confirmation: PENDING_RECEIPT -> AVAILABLE with actor +
    * timestamp. Membership is enforced by guard; institution match is enforced
    * again in the row lookup so cross-tenant ids are generic 404s.
@@ -261,7 +358,12 @@ export class MaterialsService {
       if (row.status !== 'PENDING_RECEIPT') throw new ConflictException(TRANSITION_CONFLICT);
       const updated = await tx.material.update({
         where: { id: row.id },
-        data: { status: 'AVAILABLE', receivedAt: new Date(), receivedBy: staff.id },
+        data: {
+          status: 'AVAILABLE',
+          receivedAt: new Date(),
+          receivedBy: staff.id,
+          version: { increment: 1 },
+        },
         include: { institution: true },
       });
       await tx.auditEvent.create({
@@ -290,7 +392,7 @@ export class MaterialsService {
       if (row.status !== 'PENDING_RECEIPT') throw new ConflictException(TRANSITION_CONFLICT);
       const updated = await tx.material.update({
         where: { id: row.id },
-        data: { status: 'REJECTED', rejectReason: reason.trim() },
+        data: { status: 'REJECTED', rejectReason: reason.trim(), version: { increment: 1 } },
         include: { institution: true },
       });
       await tx.auditEvent.create({
@@ -318,7 +420,8 @@ export class MaterialsService {
       SELECT id,
              donor_id AS "donorId",
              institution_id AS "institutionId",
-             status
+             status,
+             version
         FROM materials
         WHERE id = ${id}::uuid
         FOR UPDATE`;

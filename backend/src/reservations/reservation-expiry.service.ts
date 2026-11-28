@@ -70,7 +70,7 @@ export class ReservationExpiryService {
          WHERE id IN (${Prisma.join(rows.map((r) => Prisma.sql`${r.id}::uuid`))})`;
       await tx.$executeRaw`
         UPDATE materials
-           SET status = 'AVAILABLE', updated_at = now()
+           SET status = 'AVAILABLE', version = version + 1, updated_at = now()
          WHERE status = 'RESERVED'
            AND id IN (${Prisma.join(rows.map((r) => Prisma.sql`${r.materialId}::uuid`))})`;
       await tx.auditEvent.createMany({

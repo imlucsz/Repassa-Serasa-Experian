@@ -121,10 +121,52 @@ export interface AdminAuditEventDto {
   materialId: string | null;
   reservationId: string | null;
   metadata: unknown;
+  details: unknown;
+  actor: { id: string; displayName: string } | null;
+  institution: { id: string; name: string } | null;
+  material: { id: string; title: string } | null;
+  reservation: { id: string; status: Reservation['status'] } | null;
   createdAt: string;
 }
 
-export function toAdminAuditEventDto(e: AuditEvent): AdminAuditEventDto {
+type AuditEventWithRefs = AuditEvent & {
+  actor: Pick<User, 'id' | 'displayName'> | null;
+  institution: Pick<Institution, 'id' | 'name'> | null;
+  material: Pick<Material, 'id' | 'title'> | null;
+  reservation: Pick<Reservation, 'id' | 'status'> | null;
+};
+
+const SENSITIVE_AUDIT_KEY =
+  /password|passphrase|token|secret|credential|authorization|cookie|hash|digest|pickup.?code|image.?key|storage.?key|email|^key$|^__proto__$|^constructor$|^prototype$/i;
+const MAX_AUDIT_STRING = 1000;
+const MAX_AUDIT_DEPTH = 5;
+
+function sanitizeAuditValue(value: unknown, depth: number): unknown {
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    return value.length > MAX_AUDIT_STRING ? `${value.slice(0, MAX_AUDIT_STRING)}…` : value;
+  }
+  if (depth >= MAX_AUDIT_DEPTH) return '[truncated]';
+  if (Array.isArray(value)) return value.map((entry) => sanitizeAuditValue(entry, depth + 1));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_AUDIT_KEY.test(key)) continue;
+      if (entry === undefined) continue;
+      out[key] = sanitizeAuditValue(entry, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+/** Defense-in-depth output sanitizer; historical rows are never rewritten. */
+export function sanitizeAuditMetadata(metadata: unknown): unknown {
+  return metadata == null ? null : sanitizeAuditValue(metadata, 0);
+}
+
+export function toAdminAuditEventDto(e: AuditEventWithRefs): AdminAuditEventDto {
+  const details = sanitizeAuditMetadata(e.metadata);
   return {
     id: e.id,
     action: e.action,
@@ -132,7 +174,14 @@ export function toAdminAuditEventDto(e: AuditEvent): AdminAuditEventDto {
     institutionId: e.institutionId,
     materialId: e.materialId,
     reservationId: e.reservationId,
-    metadata: e.metadata,
+    // Legacy field retained for backward compatibility; both fields are the
+    // same sanitized event details and never expose secrets, codes or credentials.
+    metadata: details,
+    details,
+    actor: e.actor ? { id: e.actor.id, displayName: e.actor.displayName } : null,
+    institution: e.institution ? { id: e.institution.id, name: e.institution.name } : null,
+    material: e.material ? { id: e.material.id, title: e.material.title } : null,
+    reservation: e.reservation ? { id: e.reservation.id, status: e.reservation.status } : null,
     createdAt: e.createdAt.toISOString(),
   };
 }
