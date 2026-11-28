@@ -28,9 +28,10 @@ Implemented:
 - `backend/scripts/backup/restore-database.mjs` — safe restore into an empty replacement database;
 - `backend/scripts/backup/backup-storage.mjs` — private Supabase Storage export;
 - `backend/scripts/backup/restore-storage.mjs` — no-overwrite restore into an empty private replacement bucket;
-- `backend/scripts/backup/verify-backup-set.mjs` — read-only database-to-object relationship verification;
-- `backend/scripts/backup/lib/backup-utils.mjs` — shared secure process, checksum, PostgreSQL, Git-worktree and retry helpers;
+- `backend/scripts/backup/verify-backup-set.mjs` — artifact integrity plus read-only database-to-object consistency verification;
+- `backend/scripts/backup/lib/backup-utils.mjs` — shared secure process, checksum, PostgreSQL, Git-worktree, destination-safety and retry helpers;
 - `tests/backup/rc07-restore-verification.mjs` — disposable end-to-end proof and failure-path harness;
+- `tests/backup/local-storage-double.mjs` — loopback-only in-memory Storage double for the owner's local restore rehearsal;
 - `docs/repassa/BACKUP-RECOVERY.md` — owner Windows runbook, retention, recovery, session handling and presentation contingency;
 - `docs/repassa/evidence/rc-07/rc07-restore-report.json` — machine-generated synthetic verification summary.
 
@@ -79,13 +80,13 @@ Rationale:
 - custom format is compressed, portable and supports `pg_restore --list` / `--use-list` verification;
 - owner/ACL restoration is unnecessary for the single-application deployment model and reduces cross-project restore friction.
 
-The backup script performs only read operations: SELECT verification queries plus `pg_dump`. Credentials are transported to PostgreSQL clients through libpq environment variables, never command-line arguments. Remote non-loopback connections default to `PGSSLMODE=require`.
+The backup script performs only read operations: SELECT verification queries plus `pg_dump`. Credentials are transported to PostgreSQL clients through libpq environment variables, never command-line arguments. Inherited `PG*` variables are scrubbed before controlled connection variables are set. Remote non-loopback connections default to `PGSSLMODE=verify-full`; weak modes (`disable`, `allow`, `prefer`, `require`) are rejected, and the runbook uses the Supabase root CA certificate explicitly.
 
 Write-consistency control: application table counts are collected immediately before and after `pg_dump`. If counts change, the backup fails and instructs the operator to stop writes and rerun. This does not make database and Storage one atomic snapshot; it is a practical low-cost guard for the small MVP dataset.
 
 ### 4.2 Database restore
 
-Decision: restore only into an empty replacement database. The script refuses targets containing existing RePassa tables or application enum types. Remote targets require typing `RESTAURAR` in an interactive terminal.
+Decision: restore only into an empty replacement database. The script refuses targets containing existing RePassa tables or application enum types. It also requires `--target-kind disposable|replacement` and `--expected-host`, prints non-secret host/port/database/user identity for remote confirmation, refuses known production identities and treats remote destinations without enough non-secret production identity information as ambiguous. Remote targets require typing a target-specific `RESTAURAR <database>@<host>:<port>` phrase in an interactive terminal.
 
 Implementation detail: `pg_dump --schema=public` includes `CREATE SCHEMA public`, while every PostgreSQL database already has `public`. The restore script uses `pg_restore --list` and documented `--use-list` filtering to omit only the pre-existing schema/COMMENT wrapper, retaining all application objects and data. Restore uses one transaction, `--exit-on-error`, `--no-owner` and `--no-privileges`.
 
@@ -120,20 +121,32 @@ Restore properties:
 - verifies local object size/SHA-256 before upload;
 - verifies replacement bucket privacy;
 - requires an empty target bucket;
+- requires explicit target kind plus expected non-secret host and rejects known production Supabase project destinations;
 - uploads with `x-upsert=false` and never deletes/overwrites;
+- separates upload retries from readback retries; ambiguous upload outcomes are resolved by verifying existing bytes without overwriting;
 - reads back every uploaded object and verifies exact byte count and SHA-256;
-- requires interactive `RESTAURAR` confirmation for non-loopback targets.
+- fails closed on unexpected redirects rather than forwarding authenticated Storage requests;
+- validates object-key path containment and rejects symbolic-link path components;
+- requires interactive target-specific `RESTAURAR <host>/<bucket>` confirmation for non-loopback targets.
 
-### 4.4 Database-to-object consistency
+### 4.4 Complete backup-set verification
 
-`verify-backup-set.mjs` is read-only and fails when:
+`verify-backup-set.mjs` now performs artifact verification before relationship verification:
+
+- database manifest completeness and required verification markers;
+- database archive existence, byte size, SHA-256 checksum and `pg_restore --list` readability;
+- Storage manifest completeness, failure status, object counts and total bytes;
+- every exported object file's existence, containment, size and SHA-256 checksum;
+- exact database row counts and Prisma migration names compared with the database manifest.
+
+The operator must declare `--database-role restored` or `--database-role source`. Restored snapshots are preferred because they are fixed; source mode is documented as weaker write-freeze evidence because production rows can change. The read-only relationship check then fails when:
 
 - an `uploads` row references a missing object;
 - object size differs from `uploads.size_bytes`;
 - object MIME type differs from `uploads.content_type`;
 - a material `image_key` lacks the required upload-record relationship.
 
-Objects present in Storage but not referenced by the recovered database are warnings. They can represent post-snapshot writes or incomplete-upload residue and must not be deleted automatically.
+Objects present in Storage but not referenced by the recovered database are warnings. They can represent post-snapshot writes or incomplete-upload residue and must not be deleted automatically. Incomplete manifests cannot receive a successful verification result even if the operator manually edits counts.
 
 ## 5. Synthetic verification environment
 
@@ -165,7 +178,7 @@ PGBIN=$(cygpath -m /tmp/repassa-rc07-tools/pg16/pgsql/bin)
 time node tests/backup/rc07-restore-verification.mjs --pg-bin "$PGBIN"
 ```
 
-Result: **pass, exit 0**. Wall time: **18.524 seconds** including disposable cluster startup, migrations, backup, resume verification, restore, failure checks, backend build/startup and smoke probes.
+Result: **pass, exit 0**. Wall time: **23.748 seconds** including disposable cluster startup, migrations, backup, resume verification, restores, owner-local Storage-double restore, backup-set artifact verification, failure checks, backend build/startup and smoke probes.
 
 Machine report: `rc07-restore-report.json`.
 
@@ -176,7 +189,7 @@ Machine report: `rc07-restore-report.json`.
 | database backup exit | 0 |
 | archive readable by `pg_restore --list` | pass |
 | database restore exit | 0 |
-| restore core elapsed time | **112 ms** |
+| restore core elapsed time | **114 ms** |
 | `_prisma_migrations` rows | 2/2 |
 | migration names exact | `20261120014024_init`, `20261124230000_institution_approval_status` |
 | `prisma migrate deploy` after restore | exit 0/no-op compatible |
@@ -209,6 +222,9 @@ Restored synthetic row counts:
 | SHA-256 recorded | pass |
 | MD5/eTag comparison | pass |
 | Storage restore read-back verification | pass |
+| transient readback failure after successful upload | recovered through readback retries; exactly one upload per object |
+| owner loopback Storage-double restore rehearsal | pass, exit 0 |
+| backup-set manifest/archive/object checksum verification | pass |
 | database-to-object relationship verification | pass with one intentional synthetic orphan warning |
 
 ### Application recovery proof
@@ -228,7 +244,7 @@ This demonstrates that the recovered database rows, migration history, object by
 
 ## 7. Failure-path and security verification
 
-All seven negative checks passed — each dangerous or corrupted input was rejected:
+All seventeen negative checks passed — each dangerous, ambiguous or corrupted input was rejected:
 
 | # | Failure path | Result |
 |---:|---|---|
@@ -238,19 +254,35 @@ All seven negative checks passed — each dangerous or corrupted input was rejec
 | 4 | Storage object checksum mismatch | detected; export failed |
 | 5 | incomplete/truncated Storage download | detected; export failed |
 | 6 | public/non-private Storage bucket | refused during preflight |
-| 7 | database-referenced object missing from Storage manifest | relationship verification failed |
+| 7 | authenticated Storage redirect | refused before credential forwarding |
+| 8 | missing database restore target identity | refused as ambiguous |
+| 9 | remote database destination without production-exclusion identity | refused as ambiguous |
+| 10 | weak remote PostgreSQL TLS mode (`sslmode=require`) | refused; verify-full/verify-ca required |
+| 11 | known production database destination | rejected before restore |
+| 12 | known production Supabase Storage destination | rejected before upload |
+| 13 | database-referenced object missing from Storage manifest | backup-set verification failed |
+| 14 | incomplete Storage manifest | backup-set verification failed |
+| 15 | incomplete database manifest | backup-set verification failed |
+| 16 | corrupted database archive presented to backup-set verifier | archive checksum verification failed |
+| 17 | corrupted exported object file/checksum | object checksum verification failed |
+
+Positive retry regression: two transient readback failures were injected after a successful upload. Restore recovered through the independent readback retry path; exactly one upload attempt occurred for each object and no overwrite was attempted.
 
 Additional security properties implemented and exercised:
 
 - service keys and database passwords are read only from environment variables;
 - PostgreSQL passwords are passed to client processes through libpq environment variables, not argv;
+- inherited `PG*` environment variables are scrubbed before controlled libpq variables are set;
+- remote PostgreSQL TLS defaults to `verify-full` and weak modes fail closed;
 - output paths must be outside the current RePassa repository and linked worktrees;
 - backup/restore reports contain no credentials or raw tokens;
 - object keys are validated against path traversal/absolute-path/backslash shapes before writing;
+- existing filesystem components are checked so backup object paths do not use symbolic links to escape the owner-selected root;
 - Storage downloads use atomic temporary-file writes;
 - restore scripts refuse overwrite-in-place workflows;
-- observed backup/restore/migration tool output was scanned for the synthetic service key and credentialed database URLs — neither appeared;
-- remote restores require interactive confirmation;
+- authenticated Storage requests use manual redirect handling and fail closed on redirects;
+- observed backup/restore/migration tool output was scanned for the synthetic service keys and credentialed database URLs — none appeared;
+- remote restores require interactive target-identity confirmation;
 - untrusted dump restoration is documented as forbidden.
 
 ## 8. Regression verification
@@ -259,7 +291,7 @@ Commands run in this RC-07 worktree:
 
 | Verification | Result |
 |---|---|
-| `node --check` for all five owner scripts, shared utility and harness | pass |
+| `node --check` for all five owner scripts, shared utility, harness and loopback rehearsal double | pass |
 | backend `npm run lint` (`tsc --noEmit`) | pass |
 | backend `npm run build` | pass |
 | backend unit tests | **52/52 pass** |
@@ -284,7 +316,7 @@ Do not share secret values in the PR or chat. The owner should mark only yes/no 
 8. Restore rehearsal target is fresh/empty and is not production.
 9. Database restore report passes row/migration/constraint checks.
 10. Storage restore report passes read-back checksums.
-11. `verify-backup-set.mjs` passes; any orphan warnings are understood.
+11. `verify-backup-set.mjs --database-role restored` passes all manifest, archive-checksum, object-checksum, snapshot-count and database-to-object checks; any orphan warnings are understood.
 12. Optional recovered-backend smoke check passes with synthetic credentials before any cutover decision.
 
 ## 10. Findings and residual risks
@@ -326,7 +358,7 @@ The final harness reported:
 - disposable PostgreSQL stopped: true;
 - mock Storage stopped: true.
 
-The only remaining host-local RC-07 artifact intentionally kept for reproduction is the checksum-verified PostgreSQL client tool directory under temp; it contains no RePassa data and is not committed.
+The checksum-verified PostgreSQL client tool directory used for validation was host-local only, contained no RePassa data, was not committed and was removed after final verification.
 
 ## 13. Final release-closure position
 

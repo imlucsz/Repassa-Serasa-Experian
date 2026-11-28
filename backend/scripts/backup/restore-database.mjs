@@ -13,6 +13,7 @@ import {
   APPLICATION_TABLES,
   applicationCountSql,
   assertNoSecretArguments,
+  assertPgRestoreDestination,
   ensureOutsideGitWorktree,
   fail,
   isLoopbackHost,
@@ -23,6 +24,7 @@ import {
   psqlJson,
   psqlScalar,
   redactSecrets,
+  requireExistingFile,
   runProcess,
   SERVER_VERSION_SQL,
   sha256File,
@@ -37,11 +39,15 @@ const USAGE = `Usage:
 Options:
   --manifest FILE           Matching backup manifest (default: dump basename with .manifest.json)
   --target-url-env NAME     Environment variable containing the EMPTY target URL (default RESTORE_DATABASE_URL)
+  --target-kind KIND        disposable or replacement (required)
+  --expected-host HOST      Non-secret target hostname expected by the operator (required)
+  --ssl-root-cert FILE      PostgreSQL root CA certificate for remote verify-full TLS (recommended)
   --pg-bin DIR              Directory containing pg_restore and psql when not on PATH
   --help                    Show this help
 
-The target must be empty of RePassa application tables. Remote targets require typing RESTAURAR
-in an interactive terminal. Credentials are read only from the named environment variable.`;
+The target must be empty of RePassa application tables. Remote targets require typing a
+target-specific RESTAURAR phrase in an interactive terminal. Credentials are read only from
+the named environment variable.`;
 
 function prompt(query) {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -55,14 +61,16 @@ function defaultManifestPath(dumpPath) {
   return dumpPath.endsWith('.pgdump') ? `${dumpPath.slice(0, -'.pgdump'.length)}.manifest.json` : `${dumpPath}.manifest.json`;
 }
 
-async function confirmRemoteTarget(parsed) {
+async function confirmRemoteTarget(parsed, destination) {
   if (isLoopbackHost(parsed.host)) return;
   if (!process.stdin.isTTY) {
     fail('Remote restore requires an interactive terminal; refusing non-interactive remote restore');
   }
-  console.log('Remote empty replacement database detected. No hostname or credential will be printed.');
-  const answer = await prompt('Type RESTAURAR to confirm this empty replacement target: ');
-  if (answer !== 'RESTAURAR') fail('remote restore was not confirmed; aborted before any restore operation');
+  const confirmation = `RESTAURAR ${parsed.database}@${parsed.host}:${parsed.port}`;
+  console.log(`Remote empty replacement database target: host=${parsed.host} port=${parsed.port} database=${parsed.database} user=${parsed.user} kind=${destination.kind}`);
+  console.log('Credentials are never printed. Compare the non-secret identity with the intended replacement database before confirming.');
+  const answer = await prompt(`Type ${confirmation} to confirm this empty replacement target: `);
+  if (answer !== confirmation) fail('remote restore target identity was not confirmed exactly; aborted before any restore operation');
 }
 
 async function assertEmptyTarget(psql, env, secrets) {
@@ -133,9 +141,14 @@ async function main() {
   const envName = args['target-url-env'] || 'RESTORE_DATABASE_URL';
   const parsed = parsePostgresUrl(process.env[envName], envName);
   if (!parsed.password) fail(`${envName} does not contain a database password`);
+  const destination = assertPgRestoreDestination(parsed, {
+    targetKind: args['target-kind'],
+    expectedHost: args['expected-host'],
+  });
+  const sslRootCert = await requireExistingFile(args['ssl-root-cert'], '--ssl-root-cert');
   const secrets = [parsed.raw, parsed.password];
   const { tools } = await verifyPostgresTools(args['pg-bin']);
-  const env = pgEnvironment(parsed);
+  const env = pgEnvironment(parsed, {}, { sslRootCert });
 
   const manifestPath = args.manifest ? await ensureOutsideGitWorktree(args.manifest, 'backup manifest path') : defaultManifestPath(dumpPath);
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
@@ -162,7 +175,7 @@ async function main() {
   const tocPath = join(out, 'repassa-restore-filtered-toc.list');
   await writeFile(tocPath, `${filteredToc.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
 
-  await confirmRemoteTarget(parsed);
+  await confirmRemoteTarget(parsed, destination);
   await assertEmptyTarget(tools.psql, env, secrets);
 
   const started = process.hrtime.bigint();
@@ -201,6 +214,14 @@ async function main() {
       foreignKeys: schemaInfo.foreignKeys,
     },
     targetWasEmptyBeforeRestore: true,
+    destination: {
+      kind: destination.kind,
+      hostIdentifiedWithoutSecret: destination.host,
+      port: parsed.port,
+      database: parsed.database,
+      expectedHostMatched: true,
+      knownProductionDestinationRejected: true,
+    },
     sessionHandling: 'Refresh-session rows were restored. Review BACKUP-RECOVERY.md before deciding whether to revoke sessions or rotate application secrets for a real incident.',
   };
   const reportPath = join(out, `repassa-db-restore-verification-${utcStamp()}.json`);

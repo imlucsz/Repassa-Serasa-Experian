@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const APPLICATION_TABLES = [
@@ -66,6 +66,20 @@ export function redactSecrets(text, secrets = []) {
     .replace(/(postgres(?:ql)?:\/\/)([^\s/@]+)(?::[^\s/@]*)?@/giu, '$1[redacted]@')
     .replace(/(password=)[^\s&]+/giu, '$1[redacted]')
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/giu, '$1[redacted]');
+}
+
+/**
+ * Authenticated Storage requests must never be silently redirected. Browsers
+ * and some runtimes may carry authorization headers across redirects; failing
+ * closed here prevents a misconfigured endpoint from sending the service-role
+ * key to an unintended host.
+ */
+export async function fetchNoRedirect(url, options = {}, label = 'authenticated Storage request') {
+  const response = await fetch(url, { ...options, redirect: 'manual' });
+  if (response.status >= 300 && response.status < 400) {
+    throw new Error(`${label} returned unexpected redirect HTTP ${response.status}; refusing to forward credentials`);
+  }
+  return response;
 }
 
 export function runProcess(file, args, { env = process.env, cwd, timeoutMs = 120000, redact = [] } = {}) {
@@ -226,6 +240,19 @@ export async function ensurePrivateOutputDir(path) {
   return path;
 }
 
+export async function requireExistingFile(path, label) {
+  if (!path) return undefined;
+  const resolved = resolve(path);
+  let info;
+  try {
+    info = await stat(resolved);
+  } catch {
+    fail(`${label} does not exist: ${resolved}`);
+  }
+  if (!info.isFile()) fail(`${label} is not a file: ${resolved}`);
+  return resolved;
+}
+
 export function parsePostgresUrl(raw, envName = 'DATABASE_URL') {
   if (!raw) fail(`${envName} is required; provide it through the environment, never as a command-line argument`);
   let url;
@@ -272,10 +299,10 @@ export function assertSafeSupabaseTarget(rawUrl, bucket) {
 
 export async function assertPrivateBucket(supabaseUrl, bucket, headers) {
   const response = await retryAsync('bucket privacy preflight', 3, async () => {
-    const res = await fetch(`${supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
+    const res = await fetchNoRedirect(`${supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
       method: 'GET',
       headers,
-    });
+    }, 'authenticated Storage bucket preflight');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
   });
@@ -286,20 +313,40 @@ export async function assertPrivateBucket(supabaseUrl, bucket, headers) {
   return body;
 }
 
-export function pgEnvironment(parsed, extra = {}) {
-  const sslMode = parsed.params.get('sslmode') || (isLoopbackHost(parsed.host) ? 'disable' : 'require');
+export function pgEnvironment(parsed, extra = {}, options = {}) {
+  // libpq reads many inherited PG* variables (PGSERVICE, PGPASSFILE,
+  // PGSSLROOTCERT and others). Start from a scrubbed environment so a Windows
+  // operator's shell cannot silently redirect or weaken a backup/restore
+  // connection; only the explicit URL and script options below are honored.
+  const inherited = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!/^pg/iu.test(key)) inherited[key] = value;
+  }
+
+  const requestedSslMode = (parsed.params.get('sslmode') || '').toLowerCase();
+  const loopback = isLoopbackHost(parsed.host);
+  let sslMode;
+  if (loopback) {
+    sslMode = requestedSslMode || 'disable';
+  } else {
+    if (requestedSslMode && !['verify-ca', 'verify-full'].includes(requestedSslMode)) {
+      fail(`remote PostgreSQL TLS requires sslmode=verify-full or verify-ca; refusing sslmode=${requestedSslMode || 'unspecified'}`);
+    }
+    sslMode = requestedSslMode || 'verify-full';
+  }
+
   const env = {
-    ...process.env,
+    ...inherited,
+    ...extra,
     PGHOST: parsed.host,
     PGPORT: parsed.port,
     PGUSER: parsed.user,
     PGDATABASE: parsed.database,
     PGCONNECT_TIMEOUT: parsed.params.get('connect_timeout') || '15',
     PGSSLMODE: sslMode,
-    ...extra,
   };
   if (parsed.password) env.PGPASSWORD = parsed.password;
-  const rootCert = parsed.params.get('sslrootcert');
+  const rootCert = options.sslRootCert || parsed.params.get('sslrootcert');
   if (rootCert) env.PGSSLROOTCERT = rootCert;
   return env;
 }
@@ -397,6 +444,174 @@ export function assertSafeObjectKey(key) {
     fail(`unsafe storage object key path: ${JSON.stringify(key.slice(0, 80))}`);
   }
   return key;
+}
+
+export function objectPathInside(baseDir, key) {
+  assertSafeObjectKey(key);
+  const base = resolve(baseDir);
+  const target = resolve(base, ...key.split('/'));
+  const rel = relative(base, target);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+    fail(`storage object path escapes its backup root: ${JSON.stringify(key.slice(0, 80))}`);
+  }
+  return target;
+}
+
+export async function assertNotSymbolicLink(path, label = 'backup object path') {
+  try {
+    const info = await lstat(path);
+    if (info.isSymbolicLink()) fail(`${label} must not be a symbolic link: ${path}`);
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+}
+
+export async function safeObjectFilePath(baseDir, key) {
+  const target = objectPathInside(baseDir, key);
+  let current = resolve(baseDir);
+  try {
+    const baseInfo = await lstat(current);
+    if (baseInfo.isSymbolicLink()) fail(`storage object root must not be a symbolic link: ${current}`);
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+  for (const part of key.split('/')) {
+    current = join(current, part);
+    try {
+      const info = await lstat(current);
+      if (info.isSymbolicLink()) fail(`storage object path must not contain a symbolic link: ${current}`);
+    } catch (error) {
+      if (error?.code === 'ENOENT') break;
+      throw error;
+    }
+  }
+  return target;
+}
+
+export function normalizeHostName(hostname) {
+  return String(hostname ?? '').replace(/^\[|\]$/gu, '').replace(/\.$/u, '').toLowerCase();
+}
+
+export function assertExpectedHost(actualHost, expectedHost, label) {
+  if (!expectedHost) fail(`${label} requires --expected-host so the operator declares the non-secret destination identity`);
+  if (normalizeHostName(actualHost) !== normalizeHostName(expectedHost)) {
+    fail(`${label} host mismatch: declared ${normalizeHostName(expectedHost)} but target is ${normalizeHostName(actualHost)}; refusing ambiguous target`);
+  }
+}
+
+export function assertTargetKind(targetKind) {
+  if (!['disposable', 'replacement'].includes(targetKind)) {
+    fail('--target-kind must be disposable or replacement; refusing an ambiguous restore destination');
+  }
+  return targetKind;
+}
+
+export function pgTargetIdentity(parsed) {
+  return `${normalizeHostName(parsed.host)}:${parsed.port}/${parsed.database}/${parsed.user}`;
+}
+
+function parsePgIdentityMaybe(raw) {
+  if (!raw) return undefined;
+  try {
+    const parsed = parsePostgresUrl(raw, 'inherited DATABASE_URL');
+    return {
+      host: normalizeHostName(parsed.host),
+      port: parsed.port,
+      database: parsed.database,
+      user: parsed.user,
+      identity: pgTargetIdentity(parsed),
+      source: 'inherited DATABASE_URL identity',
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function configuredProductionPgIdentity(env) {
+  const host = normalizeHostName(env.REPASSA_PRODUCTION_DATABASE_HOST ?? '');
+  if (!host) return parsePgIdentityMaybe(env.DATABASE_URL);
+  const user = String(env.REPASSA_PRODUCTION_DATABASE_USER ?? '').trim();
+  if (!user) {
+    return {
+      ambiguous: 'REPASSA_PRODUCTION_DATABASE_HOST is set without REPASSA_PRODUCTION_DATABASE_USER',
+      host,
+    };
+  }
+  const database = String(env.REPASSA_PRODUCTION_DATABASE_NAME ?? 'postgres').trim() || 'postgres';
+  const port = String(env.REPASSA_PRODUCTION_DATABASE_PORT ?? '5432').trim() || '5432';
+  return {
+    host,
+    port,
+    database,
+    user,
+    identity: `${host}:${port}/${database}/${user}`,
+    source: 'REPASSA_PRODUCTION_DATABASE_* identity',
+  };
+}
+
+function looksLikeSupabaseDirectHost(host) {
+  return /^db\.[a-z0-9][a-z0-9-]*\.supabase\.co$/u.test(host);
+}
+
+export function assertPgRestoreDestination(parsed, { targetKind, expectedHost, env = process.env } = {}) {
+  const kind = assertTargetKind(targetKind);
+  assertExpectedHost(parsed.host, expectedHost, 'database restore');
+  const host = normalizeHostName(parsed.host);
+  if (kind === 'disposable' && !isLoopbackHost(host)) {
+    fail('target-kind=disposable is valid only for loopback PostgreSQL targets; use replacement with explicit confirmation for remote recovery');
+  }
+  const identity = pgTargetIdentity(parsed);
+  const production = configuredProductionPgIdentity(env);
+  if (production?.ambiguous) {
+    fail(`ambiguous production database identity: ${production.ambiguous}; refusing restore destination safety check`);
+  }
+  if (!isLoopbackHost(host) && !production?.identity) {
+    fail('ambiguous remote restore target: set non-secret REPASSA_PRODUCTION_DATABASE_HOST, _PORT, _NAME and _USER identifiers (or keep the source DATABASE_URL in the shell) so production can be positively excluded');
+  }
+  if (production?.identity && production.identity === identity) {
+    fail('restore destination matches the known production database identity; refusing to overwrite or mutate production');
+  }
+  if (production?.host && production.host === host && looksLikeSupabaseDirectHost(host)) {
+    fail('restore destination uses the known production Supabase direct database host; refusing even if credentials differ');
+  }
+  return { kind, host, identity };
+}
+
+function storageHostPort(rawUrl) {
+  const url = new URL(rawUrl);
+  const defaultPort = url.protocol === 'https:' ? '443' : '80';
+  return `${normalizeHostName(url.hostname)}:${url.port || defaultPort}`;
+}
+
+function storageIdentityFromEnv(value) {
+  if (!value) return undefined;
+  try {
+    return storageHostPort(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function assertStorageRestoreDestination(rawUrl, bucket, { targetKind, expectedHost, env = process.env } = {}) {
+  const kind = assertTargetKind(targetKind);
+  const url = new URL(rawUrl);
+  assertExpectedHost(url.hostname, expectedHost, 'storage restore');
+  const host = normalizeHostName(url.hostname);
+  if (kind === 'disposable' && !isLoopbackHost(host)) {
+    fail('target-kind=disposable is valid only for loopback Storage targets; use replacement with explicit confirmation for remote recovery');
+  }
+  const targetIdentity = storageHostPort(rawUrl);
+  const candidates = [
+    storageIdentityFromEnv(env.REPASSA_PRODUCTION_SUPABASE_URL),
+    storageIdentityFromEnv(env.SUPABASE_URL),
+  ].filter(Boolean);
+  if (!isLoopbackHost(host) && candidates.length === 0) {
+    fail('ambiguous remote Storage restore target: set non-secret REPASSA_PRODUCTION_SUPABASE_URL (or keep the source SUPABASE_URL in the shell) so production can be positively excluded');
+  }
+  if (candidates.includes(targetIdentity)) {
+    fail('restore destination matches the known production Supabase Storage project; refusing to upload into production');
+  }
+  return { kind, host, bucket, targetIdentity };
 }
 
 export function contentTypeFromMetadata(metadata, fallback = 'application/octet-stream') {

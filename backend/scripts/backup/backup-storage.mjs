@@ -18,9 +18,11 @@ import {
   ensureOutsideGitWorktree,
   ensurePrivateOutputDir,
   fail,
+  fetchNoRedirect,
   md5Buffer,
   md5File,
   normalizeEtag,
+  safeObjectFilePath,
   parseArgs,
   redactSecrets,
   retryAsync,
@@ -87,7 +89,7 @@ async function main() {
 
   async function listPage(prefix, offset) {
     const response = await retryAsync('storage list', 4, async () => {
-      const res = await fetch(`${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
+      const res = await fetchNoRedirect(`${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -96,7 +98,7 @@ async function main() {
           offset,
           sortBy: { column: 'name', order: 'asc' },
         }),
-      });
+      }, 'authenticated Storage list');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res;
     });
@@ -155,7 +157,7 @@ async function main() {
     const metadata = file.item.metadata || {};
     const metadataSize = sizeFromMetadata(metadata);
     const etag = normalizeEtag(metadata.eTag)?.toLowerCase();
-    const objectPath = join(out, 'objects', ...key.split('/'));
+    const objectPath = await safeObjectFilePath(join(out, 'objects'), key);
     await mkdir(dirname(objectPath), { recursive: true, mode: 0o700 });
 
     if (await existingValidCopy(file, objectPath, metadataSize, etag)) {
@@ -174,10 +176,10 @@ async function main() {
     }
 
     return retryAsync(`download ${key}`, 4, async () => {
-      const response = await fetch(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStorageKey(key)}`, {
+      const response = await fetchNoRedirect(`${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeStorageKey(key)}`, {
         method: 'GET',
         headers: { authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey },
-      });
+      }, 'authenticated Storage download');
       if (!response.ok) {
         const error = new Error(`HTTP ${response.status}`);
         error.permanent = response.status === 400 || response.status === 404;

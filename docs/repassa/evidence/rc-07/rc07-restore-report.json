@@ -1,6 +1,6 @@
 {
   "reportVersion": 1,
-  "generatedAt": "2026-11-28T18:08:49.420Z",
+  "generatedAt": "2026-11-28T18:50:19.597Z",
   "syntheticOnly": true,
   "productionAccessed": false,
   "repository": "imlucsz/Repassa-Serasa-Experian",
@@ -12,7 +12,7 @@
   "database": {
     "backupExit": 0,
     "restoreExit": 0,
-    "restoreElapsedMs": 112,
+    "restoreElapsedMs": 114,
     "rowCounts": {
       "users": 2,
       "uploads": 1,
@@ -37,6 +37,8 @@
     "resumeBackupExit": 0,
     "resumeUsedVerifiedExistingFiles": true,
     "restoreExit": 0,
+    "transientReadbackFailuresAfterSuccessfulUpload": "two injected failures recovered through readback retries without repeated upload",
+    "ownerLocalStorageDoubleRestoreExit": 0,
     "objectsExported": 2,
     "bytesExported": 56,
     "checksumAlgorithm": "sha256 recorded; md5/eTag compared when available",
@@ -81,9 +83,59 @@
       "expectedFailure": "/not private|refusing to continue/iu"
     },
     {
+      "label": "authenticated Storage redirect refused",
+      "passed": true,
+      "expectedFailure": "/unexpected redirect|refusing to forward credentials/iu"
+    },
+    {
+      "label": "missing database restore target identity refused",
+      "passed": true,
+      "expectedFailure": "/--target-kind must be|refusing an ambiguous restore destination/iu"
+    },
+    {
+      "label": "ambiguous remote database destination refused",
+      "passed": true,
+      "expectedFailure": "/ambiguous remote restore target|production database identity/iu"
+    },
+    {
+      "label": "weak remote PostgreSQL TLS mode refused",
+      "passed": true,
+      "expectedFailure": "/sslmode=verify-full or verify-ca|remote PostgreSQL TLS/iu"
+    },
+    {
+      "label": "known production database destination rejected",
+      "passed": true,
+      "expectedFailure": "/known production database identity|overwrite or mutate production/iu"
+    },
+    {
+      "label": "known production Storage destination rejected",
+      "passed": true,
+      "expectedFailure": "/known production Supabase Storage project|production/iu"
+    },
+    {
       "label": "missing database-referenced storage object rejected",
       "passed": true,
-      "expectedFailure": "/relationship verification failed/iu"
+      "expectedFailure": "/backup-set verification failed/iu"
+    },
+    {
+      "label": "incomplete Storage manifest cannot verify successfully",
+      "passed": true,
+      "expectedFailure": "/incomplete or records failures|backup-set verification failed/iu"
+    },
+    {
+      "label": "incomplete database manifest cannot verify successfully",
+      "passed": true,
+      "expectedFailure": "/database manifest is incomplete|backup-set verification failed/iu"
+    },
+    {
+      "label": "backup-set corrupted database archive rejected",
+      "passed": true,
+      "expectedFailure": "/checksum\\/size|backup-set verification failed/iu"
+    },
+    {
+      "label": "backup-set corrupted object checksum rejected",
+      "passed": true,
+      "expectedFailure": "/checksum mismatch|backup-set verification failed/iu"
     }
   ],
   "securityChecks": {
@@ -93,6 +145,11 @@
     "missingStorageObjectRejected": true,
     "mismatchedStorageChecksumRejected": true,
     "publicStorageBucketRejected": true,
+    "authenticatedStorageRedirectRefused": true,
+    "ambiguousRestoreDestinationRejected": true,
+    "knownProductionDestinationsRejected": true,
+    "backupSetArtifactVerificationPassed": true,
+    "incompleteManifestRejected": true,
     "credentialMaterialAbsentFromObservedToolOutput": true,
     "noProductionObjectsModified": true
   },

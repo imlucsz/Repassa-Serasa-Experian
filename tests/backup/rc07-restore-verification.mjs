@@ -10,7 +10,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -146,7 +146,10 @@ async function readBody(request) {
 
 async function startStorageDouble(label, initialObjects = new Map()) {
   const objects = new Map(initialObjects);
+  const readbackFailures = new Map();
+  const uploadAttempts = new Map();
   let bucketPublic = false;
+  let authenticatedRequestCount = 0;
   const server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://127.0.0.1');
@@ -158,6 +161,7 @@ async function startStorageDouble(label, initialObjects = new Map()) {
         unauthorized();
         return;
       }
+      authenticatedRequestCount += 1;
       const listPrefix = '/storage/v1/object/list/repassa-uploads';
       if (request.method === 'POST' && url.pathname === listPrefix) {
         const body = JSON.parse((await readBody(request)).toString('utf8') || '{}');
@@ -208,6 +212,13 @@ async function startStorageDouble(label, initialObjects = new Map()) {
       if (url.pathname.startsWith(objectPrefix)) {
         const key = url.pathname.slice(objectPrefix.length).split('/').map(decodeURIComponent).join('/');
         if (request.method === 'GET') {
+          const remainingFailures = readbackFailures.get(key) || 0;
+          if (remainingFailures > 0) {
+            readbackFailures.set(key, remainingFailures - 1);
+            response.writeHead(503, { 'content-type': 'application/json' });
+            response.end(JSON.stringify({ error: 'injected transient readback failure' }));
+            return;
+          }
           const object = objects.get(key);
           if (!object) {
             response.writeHead(404, { 'content-type': 'application/json' });
@@ -219,6 +230,7 @@ async function startStorageDouble(label, initialObjects = new Map()) {
           return;
         }
         if (request.method === 'POST') {
+          uploadAttempts.set(key, (uploadAttempts.get(key) || 0) + 1);
           if (objects.has(key) && request.headers['x-upsert'] === 'false') {
             response.writeHead(400, { 'content-type': 'application/json' });
             response.end(JSON.stringify({ error: 'duplicate' }));
@@ -261,7 +273,32 @@ async function startStorageDouble(label, initialObjects = new Map()) {
     setBucketPublic(value) {
       bucketPublic = Boolean(value);
     },
+    failNextReadbacks(key, count) {
+      readbackFailures.set(key, (readbackFailures.get(key) || 0) + count);
+    },
+    remainingReadbackFailures(key) {
+      return readbackFailures.get(key) || 0;
+    },
+    uploadAttemptCount(key) {
+      return uploadAttempts.get(key) || 0;
+    },
+    authenticatedRequestCount() {
+      return authenticatedRequestCount;
+    },
   };
+}
+
+async function startRedirectingServer(targetBaseUrl) {
+  const server = createHttpServer((request, response) => {
+    response.writeHead(302, { location: `${targetBaseUrl}${request.url}` });
+    response.end();
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  servers.push(server);
+  return { url: `http://127.0.0.1:${server.address().port}` };
 }
 
 async function waitForHttpOk(url, label, timeoutMs = 30000) {
@@ -433,6 +470,8 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
     '--dump', corruptedDump,
     '--manifest', dbManifestPath,
     '--out', failureDir,
+    '--target-kind', 'disposable',
+    '--expected-host', '127.0.0.1',
     '--pg-bin', pgBin,
   ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /checksum\/size|corrupted|mismatched/iu));
 
@@ -468,7 +507,83 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
     '--out', join(failureDir, 'public-bucket-backup'),
   ], { env: envWith({ SUPABASE_URL: sourceStorage.url, SUPABASE_SERVICE_ROLE_KEY: serviceKey, SUPABASE_STORAGE_BUCKET: 'repassa-uploads' }), timeoutMs: 30000 }), /not private|refusing to continue/iu));
 
-  const restoreDbResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/restore-database.mjs'), '--dump', dumpPath, '--manifest', dbManifestPath, '--out', restoreReportDir, '--pg-bin', pgBin], {
+  const redirectTarget = await startStorageDouble('redirect-target');
+  const redirector = await startRedirectingServer(redirectTarget.url);
+  failureChecks.push(await expectFailure('authenticated Storage redirect refused', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/backup-storage.mjs'),
+    '--out', join(failureDir, 'redirect-storage-backup'),
+  ], { env: envWith({ SUPABASE_URL: redirector.url, SUPABASE_SERVICE_ROLE_KEY: serviceKey, SUPABASE_STORAGE_BUCKET: 'repassa-uploads' }), timeoutMs: 30000 }), /unexpected redirect|refusing to forward credentials/iu));
+  if (redirectTarget.authenticatedRequestCount() !== 0) {
+    throw new Error('authenticated request was unexpectedly forwarded through a redirect');
+  }
+
+  failureChecks.push(await expectFailure('missing database restore target identity refused', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/restore-database.mjs'),
+    '--dump', dumpPath,
+    '--manifest', dbManifestPath,
+    '--out', failureDir,
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 15000 }), /--target-kind must be|refusing an ambiguous restore destination/iu));
+
+  const fakeRemotePassword = randomBytes(12).toString('hex');
+  const fakeRemoteDatabaseUrl = `postgresql://rehearsal-user:${fakeRemotePassword}@db.example.org:5432/postgres`;
+  failureChecks.push(await expectFailure('ambiguous remote database destination refused', () => {
+    const remoteEnv = envWith({ RESTORE_DATABASE_URL: fakeRemoteDatabaseUrl });
+    delete remoteEnv.DATABASE_URL;
+    delete remoteEnv.REPASSA_PRODUCTION_DATABASE_HOST;
+    delete remoteEnv.REPASSA_PRODUCTION_DATABASE_USER;
+    delete remoteEnv.REPASSA_PRODUCTION_DATABASE_NAME;
+    delete remoteEnv.REPASSA_PRODUCTION_DATABASE_PORT;
+    return runProcess(nodeExe, [
+      join(backendDir, 'scripts/backup/restore-database.mjs'),
+      '--dump', dumpPath,
+      '--manifest', dbManifestPath,
+      '--out', failureDir,
+      '--target-kind', 'replacement',
+      '--expected-host', 'db.example.org',
+      '--pg-bin', pgBin,
+    ], { env: remoteEnv, timeoutMs: 15000 });
+  }, /ambiguous remote restore target|production database identity/iu));
+
+  failureChecks.push(await expectFailure('weak remote PostgreSQL TLS mode refused', () => {
+    const remoteEnv = envWith({
+      RESTORE_DATABASE_URL: `${fakeRemoteDatabaseUrl}?sslmode=require`,
+      REPASSA_PRODUCTION_DATABASE_HOST: 'db.production.example.org',
+      REPASSA_PRODUCTION_DATABASE_PORT: '5432',
+      REPASSA_PRODUCTION_DATABASE_NAME: 'postgres',
+      REPASSA_PRODUCTION_DATABASE_USER: 'production-user',
+    });
+    delete remoteEnv.DATABASE_URL;
+    return runProcess(nodeExe, [
+      join(backendDir, 'scripts/backup/restore-database.mjs'),
+      '--dump', dumpPath,
+      '--manifest', dbManifestPath,
+      '--out', failureDir,
+      '--target-kind', 'replacement',
+      '--expected-host', 'db.example.org',
+      '--pg-bin', pgBin,
+    ], { env: remoteEnv, timeoutMs: 15000 });
+  }, /sslmode=verify-full or verify-ca|remote PostgreSQL TLS/iu));
+
+  failureChecks.push(await expectFailure('known production database destination rejected', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/restore-database.mjs'),
+    '--dump', dumpPath,
+    '--manifest', dbManifestPath,
+    '--out', failureDir,
+    '--target-kind', 'disposable',
+    '--expected-host', '127.0.0.1',
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url, DATABASE_URL: targetPg.url }), timeoutMs: 15000 }), /known production database identity|overwrite or mutate production/iu));
+
+  failureChecks.push(await expectFailure('known production Storage destination rejected', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/restore-storage.mjs'),
+    '--storage-manifest', storageManifestPath,
+    '--out', failureDir,
+    '--target-kind', 'disposable',
+    '--expected-host', '127.0.0.1',
+  ], { env: envWith({ RESTORE_SUPABASE_URL: targetStorage.url, RESTORE_SUPABASE_SERVICE_ROLE_KEY: serviceKey, RESTORE_SUPABASE_STORAGE_BUCKET: 'repassa-uploads', SUPABASE_URL: targetStorage.url }), timeoutMs: 15000 }), /known production Supabase Storage project|production/iu));
+
+  const restoreDbResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/restore-database.mjs'), '--dump', dumpPath, '--manifest', dbManifestPath, '--out', restoreReportDir, '--target-kind', 'disposable', '--expected-host', '127.0.0.1', '--pg-bin', pgBin], {
     env: envWith({ RESTORE_DATABASE_URL: targetPg.url }),
     timeoutMs: 180000,
   });
@@ -481,26 +596,103 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
     timeoutMs: 120000,
   });
 
-  const restoreStorageResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/restore-storage.mjs'), '--storage-manifest', storageManifestPath, '--out', restoreReportDir, '--concurrency', '1'], {
+  targetStorage.failNextReadbacks(imageKey, 2);
+  const restoreStorageResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/restore-storage.mjs'), '--storage-manifest', storageManifestPath, '--out', restoreReportDir, '--target-kind', 'disposable', '--expected-host', '127.0.0.1', '--concurrency', '1'], {
     env: envWith({ RESTORE_SUPABASE_URL: targetStorage.url, RESTORE_SUPABASE_SERVICE_ROLE_KEY: serviceKey, RESTORE_SUPABASE_STORAGE_BUCKET: 'repassa-uploads' }),
     timeoutMs: 120000,
   });
+  if (targetStorage.remainingReadbackFailures(imageKey) !== 0) {
+    throw new Error('transient readback failures were injected but not exercised');
+  }
+  if (targetStorage.uploadAttemptCount(imageKey) !== 1 || targetStorage.uploadAttemptCount(orphanKey) !== 1) {
+    throw new Error(`readback retry caused an unnecessary repeated upload: image=${targetStorage.uploadAttemptCount(imageKey)} orphan=${targetStorage.uploadAttemptCount(orphanKey)}`);
+  }
 
-  const verifyBackupSetResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/verify-backup-set.mjs'), '--storage-manifest', storageManifestPath, '--out', restoreReportDir, '--pg-bin', pgBin], {
+  const verifyBackupSetResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/verify-backup-set.mjs'), '--database-manifest', dbManifestPath, '--storage-manifest', storageManifestPath, '--database-role', 'restored', '--out', restoreReportDir, '--pg-bin', pgBin], {
     env: envWith({ RESTORE_DATABASE_URL: targetPg.url }),
+    timeoutMs: 60000,
+  });
+
+  const rehearsalServiceKey = `rc07-local-${randomBytes(24).toString('hex')}`;
+  const rehearsalDouble = spawnLogged('owner-local-storage-double', nodeExe, [join(repoRoot, 'tests/backup/local-storage-double.mjs'), '--port', String(await freePort())], {
+    env: envWith({ LOCAL_STORAGE_SERVICE_KEY: rehearsalServiceKey }),
+  });
+  const rehearsalReady = await waitForOutput(rehearsalDouble, /READY (http:\/\/\S+)/u, 'owner local storage double', 15000);
+  const rehearsalStorageRestoreResult = await runProcess(nodeExe, [join(backendDir, 'scripts/backup/restore-storage.mjs'), '--storage-manifest', storageManifestPath, '--out', restoreReportDir, '--target-kind', 'disposable', '--expected-host', '127.0.0.1', '--concurrency', '1'], {
+    env: envWith({ RESTORE_SUPABASE_URL: rehearsalReady[1], RESTORE_SUPABASE_SERVICE_ROLE_KEY: rehearsalServiceKey, RESTORE_SUPABASE_STORAGE_BUCKET: 'repassa-uploads' }),
     timeoutMs: 60000,
   });
 
   const brokenManifest = JSON.parse(JSON.stringify(storageManifest));
   brokenManifest.entries = brokenManifest.entries.filter((entry) => entry.key !== imageKey);
+  brokenManifest.objectCount = brokenManifest.entries.length;
+  brokenManifest.listedObjectCount = brokenManifest.entries.length;
+  brokenManifest.totalBytes = brokenManifest.entries.reduce((sum, entry) => sum + entry.bytes, 0);
   const brokenManifestPath = join(failureDir, 'missing-object.manifest.json');
   await writeFile(brokenManifestPath, JSON.stringify(brokenManifest, null, 2));
   failureChecks.push(await expectFailure('missing database-referenced storage object rejected', () => runProcess(nodeExe, [
     join(backendDir, 'scripts/backup/verify-backup-set.mjs'),
+    '--database-manifest', dbManifestPath,
     '--storage-manifest', brokenManifestPath,
+    '--objects-root', join(storageBackupDir, 'objects'),
+    '--database-role', 'restored',
     '--out', failureDir,
     '--pg-bin', pgBin,
-  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /relationship verification failed/iu));
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /backup-set verification failed/iu));
+
+  const incompleteManifest = JSON.parse(JSON.stringify(storageManifest));
+  incompleteManifest.verification = { ...incompleteManifest.verification, complete: false };
+  incompleteManifest.failures = [{ key: imageKey, error: 'synthetic incomplete-export marker' }];
+  const incompleteManifestPath = join(failureDir, 'incomplete.manifest.json');
+  await writeFile(incompleteManifestPath, JSON.stringify(incompleteManifest, null, 2));
+  failureChecks.push(await expectFailure('incomplete Storage manifest cannot verify successfully', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/verify-backup-set.mjs'),
+    '--database-manifest', dbManifestPath,
+    '--storage-manifest', incompleteManifestPath,
+    '--objects-root', join(storageBackupDir, 'objects'),
+    '--database-role', 'restored',
+    '--out', failureDir,
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /incomplete or records failures|backup-set verification failed/iu));
+
+  const incompleteDbManifest = JSON.parse(JSON.stringify(dbManifest));
+  incompleteDbManifest.verification = { ...incompleteDbManifest.verification, requiredTocObjectsPresent: false };
+  const incompleteDbManifestPath = join(failureDir, 'incomplete-database.manifest.json');
+  await writeFile(incompleteDbManifestPath, JSON.stringify(incompleteDbManifest, null, 2));
+  failureChecks.push(await expectFailure('incomplete database manifest cannot verify successfully', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/verify-backup-set.mjs'),
+    '--database-manifest', incompleteDbManifestPath,
+    '--storage-manifest', storageManifestPath,
+    '--database-role', 'restored',
+    '--out', failureDir,
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /database manifest is incomplete|backup-set verification failed/iu));
+
+  failureChecks.push(await expectFailure('backup-set corrupted database archive rejected', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/verify-backup-set.mjs'),
+    '--database-manifest', dbManifestPath,
+    '--dump', corruptedDump,
+    '--storage-manifest', storageManifestPath,
+    '--database-role', 'restored',
+    '--out', failureDir,
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /checksum\/size|backup-set verification failed/iu));
+
+  const corruptedObjectCopyDir = join(failureDir, 'corrupted-object-copy');
+  await cp(storageBackupDir, corruptedObjectCopyDir, { recursive: true });
+  const corruptedObjectManifestPath = join(corruptedObjectCopyDir, storageManifestName);
+  const corruptedObjectPath = join(corruptedObjectCopyDir, 'objects', ...imageKey.split('/'));
+  const objectBytes = await readFile(corruptedObjectPath);
+  objectBytes[0] ^= 0xff;
+  await writeFile(corruptedObjectPath, objectBytes);
+  failureChecks.push(await expectFailure('backup-set corrupted object checksum rejected', () => runProcess(nodeExe, [
+    join(backendDir, 'scripts/backup/verify-backup-set.mjs'),
+    '--database-manifest', dbManifestPath,
+    '--storage-manifest', corruptedObjectManifestPath,
+    '--database-role', 'restored',
+    '--out', failureDir,
+    '--pg-bin', pgBin,
+  ], { env: envWith({ RESTORE_DATABASE_URL: targetPg.url }), timeoutMs: 30000 }), /checksum mismatch|backup-set verification failed/iu));
 
   await runProcess(nodeExe, [join(backendDir, 'node_modules/@nestjs/cli/bin/nest.js'), 'build'], { cwd: backendDir, timeoutMs: 180000 });
   const apiPort = await freePort();
@@ -556,13 +748,15 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
     restoreDbResult.stderr,
     restoreStorageResult.stdout,
     restoreStorageResult.stderr,
+    rehearsalStorageRestoreResult.stdout,
+    rehearsalStorageRestoreResult.stderr,
     verifyBackupSetResult.stdout,
     verifyBackupSetResult.stderr,
     migrationRecheck.stdout,
     migrationRecheck.stderr,
     ...failureChecks.map((check) => check.message ?? ''),
   ].join('\n');
-  for (const secret of [serviceKey, sourcePg.url, targetPg.url]) {
+  for (const secret of [serviceKey, rehearsalServiceKey, sourcePg.url, targetPg.url]) {
     if (observableToolOutput.includes(secret)) {
       throw new Error('sensitive credential material appeared in backup tool output');
     }
@@ -594,6 +788,8 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
       resumeBackupExit: backupStorageResumeResult.code,
       resumeUsedVerifiedExistingFiles: true,
       restoreExit: restoreStorageResult.code,
+      transientReadbackFailuresAfterSuccessfulUpload: 'two injected failures recovered through readback retries without repeated upload',
+      ownerLocalStorageDoubleRestoreExit: rehearsalStorageRestoreResult.code,
       objectsExported: storageManifest.objectCount,
       bytesExported: storageManifest.totalBytes,
       checksumAlgorithm: 'sha256 recorded; md5/eTag compared when available',
@@ -614,6 +810,11 @@ INSERT INTO audit_events (id,actor_id,institution_id,material_id,reservation_id,
       missingStorageObjectRejected: true,
       mismatchedStorageChecksumRejected: true,
       publicStorageBucketRejected: true,
+      authenticatedStorageRedirectRefused: true,
+      ambiguousRestoreDestinationRejected: true,
+      knownProductionDestinationsRejected: true,
+      backupSetArtifactVerificationPassed: true,
+      incompleteManifestRejected: true,
       credentialMaterialAbsentFromObservedToolOutput: true,
       noProductionObjectsModified: true,
     },

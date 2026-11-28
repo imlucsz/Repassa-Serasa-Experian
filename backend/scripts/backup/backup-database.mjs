@@ -22,6 +22,7 @@ import {
   psqlJson,
   psqlScalar,
   redactSecrets,
+  requireExistingFile,
   runProcess,
   SERVER_VERSION_SQL,
   sha256File,
@@ -36,11 +37,12 @@ const USAGE = `Usage:
 Options:
   --database-url-env NAME   Environment variable containing the PostgreSQL URL (default DATABASE_URL)
   --pg-bin DIR              Directory containing pg_dump, pg_restore and psql when not on PATH
+  --ssl-root-cert FILE      PostgreSQL root CA certificate for remote verify-full TLS (recommended)
   --label TEXT              Safe lowercase label added to artifact names (optional)
   --help                    Show this help
 
 Required environment: the URL variable must be set by the owner shell. Do not paste it into Git,
-tickets, logs or command-line arguments. Remote targets default to PGSSLMODE=require.`;
+tickets, logs or command-line arguments. Remote targets default to PGSSLMODE=verify-full and reject weaker TLS modes.`;
 
 function sanitizeLabel(value) {
   if (!value) return '';
@@ -81,7 +83,8 @@ async function main() {
     fail(`${envName} does not contain a database password. Provide it only inside the owner-controlled environment variable.`);
   }
   const { tools, versions } = await verifyPostgresTools(args['pg-bin']);
-  const env = pgEnvironment(parsed);
+  const sslRootCert = await requireExistingFile(args['ssl-root-cert'], '--ssl-root-cert');
+  const env = pgEnvironment(parsed, {}, { sslRootCert });
   const secrets = [parsed.raw, parsed.password];
 
   const stamp = utcStamp();
@@ -149,6 +152,8 @@ async function main() {
       archiveReadableByPgRestore: true,
       requiredTocObjectsPresent: true,
       rowCountsStableBeforeAndAfterDump: true,
+      tlsMode: env.PGSSLMODE,
+      inheritedPgEnvironmentScrubbed: true,
       tocCheckedObjects: APPLICATION_TABLES.length + 3,
     },
     security: {
