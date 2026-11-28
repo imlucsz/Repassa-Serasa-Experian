@@ -297,7 +297,7 @@ test('keyboard reservation keeps one request, transfers focus and expires in pla
   expect(posts).toBe(1);
 });
 
-test('narrow shelf defers distant photos and loads them as the student browses', async ({ page }) => {
+test('narrow catalog defers distant photos and loads them in the grid and shelf', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const records = Array.from({ length: 20 }, (_, index) => {
@@ -320,6 +320,15 @@ test('narrow shelf defers distant photos and loads them as the student browses',
       body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNYBAAApACjrZ/uRAAAAABJRU5ErkJggg==', 'base64'),
     });
   });
+  await page.goto('/catalogo');
+  const gridPhotos = page.locator('.material-grid .jacket-photo');
+  await expect.poll(() => gridPhotos.first().evaluate(img => img.naturalWidth)).toBe(1);
+  await page.waitForLoadState('networkidle');
+  expect(photos.has(records[19].imageUrl)).toBe(false);
+  await page.locator('.material-grid li').last().scrollIntoViewIfNeeded();
+  await expect.poll(() => gridPhotos.last().evaluate(img => img.naturalWidth)).toBe(1);
+
+  photos.clear();
   await page.goto('/catalogo?vista=estante');
   const shelf = page.getByRole('region', { name: 'Estante de materiais' });
   await expect(shelf).toBeVisible();
