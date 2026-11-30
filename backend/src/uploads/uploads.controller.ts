@@ -39,7 +39,7 @@ export class UploadsController {
   @UseGuards(AccessTokenGuard)
   @ApiBearerAuth()
   @ApiConsumes('multipart/form-data')
-  @ApiOperation({ operationId: 'uploadMaterialPhoto', summary: 'uploadMaterialPhoto', description: 'Owner-bound validated JPEG/PNG/WebP <=5 MiB, private until public availability.' })
+  @ApiOperation({ operationId: 'uploadMaterialPhoto', summary: 'uploadMaterialPhoto', description: 'Owner-bound validated JPEG/PNG/WebP <=5 MiB for one material or institution, private until publicly eligible.' })
   async upload(
     @CurrentUser() user: AuthenticatedUser,
     @Req() request: FastifyRequest,
@@ -57,13 +57,11 @@ export class UploadsController {
   }
 
   /**
-   * GET /uploads/:key — controlled object serving (internal route supporting
-   * the contract imageUrl semantics): public only while the material is
-   * AVAILABLE, otherwise donor / upload owner / member staff with a Bearer
-   * token. Anything else is a generic 404 — no existence or tenant leak.
+   * GET /uploads/:key serves controlled material and institution images.
+   * Resolve access before reading bytes or handling cache validators.
    */
   @Get(':key')
-  @ApiOperation({ operationId: 'serveUpload', summary: 'serveUpload', description: 'Internal controlled object route backing Material.imageUrl; not part of the public contract surface.' })
+  @ApiOperation({ operationId: 'serveUpload', summary: 'serveUpload', description: 'Controlled object route backing Material.imageUrl and Institution.logoUrl.' })
   async serve(
     @Param('key') key: string,
     @Req() request: FastifyRequest,

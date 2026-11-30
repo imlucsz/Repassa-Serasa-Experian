@@ -121,11 +121,14 @@ describe('Institutions endpoints (e2e, real Postgres)', () => {
         'Instituto Zeta (fictício)',
       ]); // name asc
       expect(Object.keys(body.items[0]).sort()).toEqual([
+        'displayName',
         'id',
+        'logoUrl',
         'name',
         'pickupInstructions',
         'publicAddress',
       ]);
+      expect(body.items[0]).toMatchObject({ displayName: null, logoUrl: null });
     });
 
     it('paginates within contract limits', async () => {

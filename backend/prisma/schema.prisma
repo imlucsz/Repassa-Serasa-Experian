@@ -87,6 +87,8 @@ model User {
 model Institution {
   id                 String            @id @default(uuid()) @db.Uuid
   name               String
+  displayName        String?           @map("display_name")
+  logoKey            String?           @unique(map: "institutions_logo_key_key") @map("logo_key")
   publicAddress      String            @map("public_address")
   pickupInstructions String            @map("pickup_instructions")
   status             InstitutionStatus @default(PENDING)
@@ -97,6 +99,7 @@ model Institution {
   memberships Membership[]
   materials   Material[]
   auditEvents AuditEvent[]
+  logo        Upload? @relation(fields: [logoKey], references: [key], onDelete: SetNull)
 
   @@index([status], map: "institutions_status_idx")
   @@map("institutions")
@@ -219,6 +222,7 @@ model Upload {
   consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  institutionLogo Institution?
 
   @@index([ownerId, createdAt])
   @@map("uploads")

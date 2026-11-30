@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -9,7 +9,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { AdminService } from './admin.service';
 import type { AdminInstitutionDto, AdminMemberDto } from './admin.mapper';
 import { AdminInstitutionQueryDto } from './dto/admin-queries.dto';
-import { AssignMemberDto, RejectInstitutionDto } from './dto/admin-requests.dto';
+import { AssignMemberDto, RejectInstitutionDto, UpdateInstitutionProfileDto } from './dto/admin-requests.dto';
 
 /** Institution lifecycle + staff membership administration. Access: ADMIN. */
 @ApiTags('admin')
@@ -24,6 +24,16 @@ export class AdminInstitutionsController {
   @ApiOperation({ operationId: 'adminListInstitutions', summary: 'adminListInstitutions', description: 'Access: ADMIN.' })
   list(@Query() query: AdminInstitutionQueryDto) {
     return this.admin.listInstitutions(query);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ operationId: 'adminUpdateInstitution', summary: 'adminUpdateInstitution', description: 'Access: ADMIN. Edits institution profile only.' })
+  updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateInstitutionProfileDto,
+  ): Promise<AdminInstitutionDto> {
+    return this.admin.updateInstitutionProfile(user, id, dto);
   }
 
   @Post(':id/approve')

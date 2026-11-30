@@ -273,7 +273,7 @@ paths:
     get:
       operationId: listInstitutions
       summary: listInstitutions
-      description: Active institutions only.
+      description: Approved and active institutions only. Includes optional branding.
       security: []
       responses:
         '200':
@@ -315,7 +315,7 @@ paths:
     post:
       operationId: registerInstitution
       summary: registerInstitution
-      description: 'Access: any authenticated user. Creates a PENDING institution (isActive=false). Grants no staff membership or role. Public catalogs stay APPROVED+active only until an admin approves it.'
+      description: 'Access: any authenticated user. Creates a PENDING institution (isActive=false). Accepts an optional short display name and an own unused logo upload. Grants no staff membership or role. Public catalogs and logos stay APPROVED+active only until an admin approves it.'
       security:
       - bearerAuth: []
       responses:
@@ -324,12 +324,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AdminInstitution'
+                $ref: '#/components/schemas/Institution'
         '400':
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
         '403':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
@@ -483,7 +485,7 @@ paths:
     post:
       operationId: uploadMaterialPhoto
       summary: uploadMaterialPhoto
-      description: Owner-bound validated JPEG/PNG/WebP <=5 MiB, private until public availability.
+      description: Owner-bound validated JPEG/PNG/WebP <=5 MiB for one material photo or institution logo, private until publicly eligible.
       security:
       - bearerAuth: []
       responses:
@@ -1094,6 +1096,45 @@ paths:
           minimum: 1
           maximum: 50
           default: 20
+  /admin/institutions/{id}:
+    patch:
+      operationId: adminUpdateInstitution
+      summary: adminUpdateInstitution
+      description: 'Access: ADMIN. Updates the institution profile with the latest updatedAt. Changes to a duplicate non-rejected name and address or a stale updatedAt return 409. An unchanged profile returns the current row. Approval, activation, and memberships are unaffected.'
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateInstitutionProfileInput'
+      responses:
+        '200':
+          description: Updated or unchanged institution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminInstitution'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /admin/institutions/{id}/approve:
     post:
       operationId: adminApproveInstitution
@@ -1866,6 +1907,14 @@ components:
           format: uuid
         name:
           type: string
+        displayName:
+          type: string
+          nullable: true
+          description: Optional short public name. Use name if null.
+        logoUrl:
+          type: string
+          nullable: true
+          description: Controlled same-origin URL for the current logo. Anonymous access requires an approved, active institution.
         publicAddress:
           type: string
         pickupInstructions:
@@ -1873,6 +1922,8 @@ components:
       required:
       - id
       - name
+      - displayName
+      - logoUrl
       - publicAddress
       - pickupInstructions
     Material:
@@ -2218,15 +2269,57 @@ components:
         publicAddress:
           type: string
           minLength: 5
-          maxLength: 300
+          maxLength: 240
         pickupInstructions:
           type: string
           minLength: 5
           maxLength: 500
+        displayName:
+          type: string
+          minLength: 3
+          maxLength: 60
+        logoUploadId:
+          type: string
+          format: uuid
+          description: Own unused upload from POST /uploads.
       required:
       - name
       - publicAddress
       - pickupInstructions
+    UpdateInstitutionProfileInput:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      properties:
+        expectedUpdatedAt:
+          type: string
+          format: date-time
+          description: Current AdminInstitution.updatedAt.
+        name:
+          type: string
+          minLength: 3
+          maxLength: 120
+        publicAddress:
+          type: string
+          minLength: 5
+          maxLength: 240
+        pickupInstructions:
+          type: string
+          minLength: 5
+          maxLength: 500
+        displayName:
+          type: string
+          minLength: 3
+          maxLength: 60
+          nullable: true
+          description: Pass null to unset the short name.
+        logoUploadId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Own unused upload from POST /uploads, or null to remove the current logo.
+      required:
+      - expectedUpdatedAt
     RejectInstitutionInput:
       type: object
       additionalProperties: false
@@ -2267,6 +2360,13 @@ components:
           format: uuid
         name:
           type: string
+        displayName:
+          type: string
+          nullable: true
+        logoUrl:
+          type: string
+          nullable: true
+          description: Controlled same-origin URL. Administrators can see logos on pending or inactive profiles with authorization.
         publicAddress:
           type: string
         pickupInstructions:
@@ -2288,6 +2388,8 @@ components:
       required:
       - id
       - name
+      - displayName
+      - logoUrl
       - publicAddress
       - pickupInstructions
       - status
