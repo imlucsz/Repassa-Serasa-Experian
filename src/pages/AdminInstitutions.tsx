@@ -2,11 +2,13 @@ import {
   useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowUpRight, Pencil, Search } from 'lucide-react';
+import { ProtectedInstitutionMark } from '../components/InstitutionMark';
 import {
   approveInstitution,
   assignInstitutionMember,
@@ -35,6 +37,7 @@ import {
   messageFor,
   useRead,
 } from './adminShared';
+import { InstitutionProfileDialog } from './InstitutionProfileDialog';
 import './admin.css';
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
@@ -511,6 +514,9 @@ export function AdminInstitutionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const status = useRef<HTMLParagraphElement>(null);
   const { result, refresh } = useRead(
     useCallback(
       (signal: AbortSignal) => findAdminInstitution(id ?? '', signal),
@@ -542,14 +548,18 @@ export function AdminInstitutionDetailPage() {
       <p style={{ marginBottom: 14 }}>
         <Link to="/admin/instituicoes">← Todas as instituições</Link>
       </p>
+      {notice && <p className="inst-notice" role="status" tabIndex={-1} ref={status}>{notice}</p>}
       <ReadState result={result} refresh={refresh}>
         {(institution) =>
           institution ? (
             <>
               <header className="admin-heading">
-                <div>
-                  <p className="eyebrow">Instituição</p>
-                  <h1 id="inst-det-titulo">{institution.name}</h1>
+                <div className="institution-profile-heading">
+                  <ProtectedInstitutionMark name={institution.displayName || institution.name} source={institution.logoUrl} />
+                  <div>
+                    <p className="eyebrow">Instituição</p>
+                    <h1 id="inst-det-titulo">{institution.name}</h1>
+                  </div>
                 </div>
                 {institutionPill(institution)}
               </header>
@@ -559,6 +569,9 @@ export function AdminInstitutionDetailPage() {
                     <dt>Endereço público</dt>
                     <dd>{institution.publicAddress}</dd>
                   </div>
+                  {institution.displayName && (
+                    <div><dt>Nome no carrossel</dt><dd>{institution.displayName}</dd></div>
+                  )}
                   <div>
                     <dt>Membros</dt>
                     <dd>{institution.memberCount}</dd>
@@ -588,6 +601,20 @@ export function AdminInstitutionDetailPage() {
                 {institution.pickupInstructions}
               </p>
               <div className="admin-actions" style={{ marginTop: 22 }}>
+                <button className="button" type="button" disabled={busy}
+                  onClick={() => { setNotice(''); setEditing(institution.id); }}>
+                  <Pencil size={16} aria-hidden="true" /> Editar perfil da instituição
+                </button>
+                {editing === institution.id && (
+                  <InstitutionProfileDialog institution={institution}
+                    close={() => setEditing(null)}
+                    saved={() => {
+                      setEditing(null);
+                      setNotice('Perfil da instituição atualizado.');
+                      refresh();
+                      requestAnimationFrame(() => status.current?.focus());
+                    }} />
+                )}
                 {institution.status === 'PENDING' && (
                   <PendingActions
                     institution={institution}

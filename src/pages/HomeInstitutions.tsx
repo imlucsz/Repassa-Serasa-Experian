@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { InstitutionMark } from '../components/InstitutionMark';
 import { listInstitutions, type Institution } from '../data/catalog';
 import './home-institutions.css';
 
@@ -13,6 +14,7 @@ function InstitutionCarousel({ institutions }: { institutions: Institution[] }) 
   const track = useRef<HTMLDivElement>(null);
   const multiple = institutions.length > 1;
   const current = institutions[active];
+  const currentName = current.displayName || current.name;
 
   function show(index: number) {
     if (index < 0 || index >= institutions.length || !track.current) return;
@@ -45,30 +47,28 @@ function InstitutionCarousel({ institutions }: { institutions: Institution[] }) 
           setActive(Math.min(institutions.length - 1, Math.max(0, index)));
         } : undefined}
       >
-        {institutions.map((institution, index) => (
-          <div className="home-point" aria-hidden={index !== active} key={institution.id}>
-            <span className="home-point-initial" aria-hidden="true">
-              {Array.from(institution.name.trim())[0]}
-            </span>
-            <div className="home-point-details">
-              <h4>{institution.name}</h4>
-              <p>{institution.publicAddress}</p>
+        {institutions.map((institution, index) => {
+          const name = institution.displayName || institution.name;
+          return (
+            <div className="home-point" aria-hidden={index !== active} key={institution.id}>
+              <InstitutionMark name={name} src={index === active ? institution.logoUrl : undefined} deferred />
+              <h4>{name}</h4>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="home-points-footer">
         <Link
           to={'/catalogo?institutionId=' + encodeURIComponent(current.id)}
           className="cine-text-link cine-text-link-light"
-          aria-label={'Ver materiais desta instituição: ' + current.name}
+          aria-label={'Ver materiais desta instituição: ' + currentName}
         >
           Ver materiais desta instituição <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
         {multiple && (
           <div className="home-points-controls">
             <span role="status" aria-atomic="true">
-              <span className="home-points-reader">{current.name}, </span>
+              <span className="home-points-reader">{currentName}, </span>
               {active + 1} de {institutions.length}
             </span>
             <button type="button" aria-label="Instituição anterior" aria-disabled={active === 0} onClick={() => show(active - 1)}>
@@ -122,7 +122,7 @@ export function HomeInstitutions() {
 
   return (
     <section className="frame home-points" ref={section} aria-labelledby="home-points-title">
-      <h3 id="home-points-title" ref={heading} tabIndex={-1}>Pontos de entrega e retirada</h3>
+      <h3 id="home-points-title" ref={heading} tabIndex={-1}>Quem são nossos parceiros?</h3>
       {directory.state === 'loading' && <p role="status">Consultando instituições…</p>}
       {directory.state === 'error' && (
         <div>
@@ -136,7 +136,7 @@ export function HomeInstitutions() {
       )}
       {directory.state === 'ready' && (directory.institutions.length > 0
         ? <InstitutionCarousel institutions={directory.institutions} />
-        : <p role="status">Nenhum ponto de entrega e retirada disponível no momento.</p>
+        : <p role="status">Nenhuma instituição parceira disponível no momento.</p>
       )}
     </section>
   );

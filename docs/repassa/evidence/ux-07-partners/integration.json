@@ -1,0 +1,11 @@
+{
+  "postgres": "16.16",
+  "browser": "159.0.8154.6",
+  "results": [
+    "Authenticated registration stored the logo without making it public before approval.",
+    "Admin renamed the pending institution, set a shorter name, and replaced the private logo.",
+    "Approval published the replacement logo. Staff access to the admin editor was denied.",
+    "Home displayed the approved logo and short name at 390 and 1440 px.",
+    "Removing the logo revoked the old anonymous image URL."
+  ]
+}

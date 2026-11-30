@@ -1,17 +1,20 @@
 .home-points {
   --point-line: color-mix(in srgb, var(--ivory) 40%, var(--forest));
   margin-top: clamp(40px, 6vw, 84px);
-  padding-top: 24px;
+  padding-top: clamp(26px, 4vw, 48px);
   border-top: 1px solid var(--point-line);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 16px 6vw;
+  text-align: center;
 }
 
 .home-points h3 {
-  max-width: 16ch;
-  font: 500 1rem/1.4 var(--sans);
+  margin: 0 0 clamp(22px, 4vw, 40px);
+  font: 400 clamp(1.9rem, 3.4vw, 3rem)/1.05 var(--serif);
+  text-wrap: balance;
+}
+
+.home-points-directory {
+  max-width: 37rem;
+  margin-inline: auto;
 }
 
 .home-points-track {
@@ -27,36 +30,32 @@
 .home-point {
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  display: flex;
-  align-items: center;
-  gap: clamp(16px, 2.4vw, 32px);
-  padding-block: 8px;
-}
-
-.home-point-initial {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: clamp(48px, 5.5vw, 78px);
-  aspect-ratio: 1;
-  border: 1px solid var(--point-line);
-  border-radius: 50%;
-  color: #e9aa85;
-  font: italic 400 clamp(2rem, 3.6vw, 3.25rem)/1 var(--serif);
+  justify-items: center;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 4px 12px;
+  --institution-mark-size: clamp(80px, 8vw, 104px);
+  --institution-mark-text: clamp(2rem, 4vw, 3rem);
+  --institution-mark-ink: var(--ivory);
+  --institution-mark-border: var(--point-line);
 }
 
-.home-point-details {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.home-point .institution-mark:not(:has(img)) {
+  color: #e9aa85;
+  background: transparent;
 }
 
 .home-point h4 {
-  margin: 0 0 .2em;
-  font: 400 clamp(1.75rem, 3vw, 3rem)/1.05 var(--serif);
-  letter-spacing: -.025em;
+  margin: 0;
+  max-width: 26ch;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font: 600 clamp(1rem, 2vw, 1.25rem)/1.3 var(--sans);
 }
 
-.home-point p, .home-points > p {
+.home-points > p {
   color: color-mix(in srgb, var(--ivory) 85%, var(--forest));
   line-height: 1.5;
 }
@@ -69,8 +68,9 @@
 }
 
 .home-points-footer {
-  justify-content: space-between;
-  margin-top: 14px;
+  flex-direction: column;
+  margin-top: 10px;
+  gap: 18px;
 }
 
 .home-points-controls span[role='status'] {
@@ -113,9 +113,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (max-width: 760px) {
-  .home-points { grid-template-columns: minmax(0, 1fr); }
-  .home-points h3 { max-width: none; }
 }

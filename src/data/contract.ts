@@ -17,6 +17,8 @@ export type Condition = keyof typeof conditionLabels;
 export interface Institution {
   id: string;
   name: string;
+  displayName?: string | null;
+  logoUrl?: string | null;
   publicAddress: string;
   pickupInstructions: string;
 }
@@ -98,11 +100,19 @@ function integer(value: unknown, minimum: number): number {
 
 export function parseInstitution(input: unknown): Institution {
   const item = record(input);
+  const displayName = item.displayName;
+  const logoUrl = item.logoUrl;
+  if (displayName != null && (typeof displayName !== 'string' || !displayName.trim() || displayName.length > 60))
+    invalidResponse();
+  if (logoUrl != null && (typeof logoUrl !== 'string' || !uploadPath.test(logoUrl)))
+    invalidResponse();
   return {
     id: parseUuid(item.id),
     name: string(item.name),
     publicAddress: string(item.publicAddress),
     pickupInstructions: string(item.pickupInstructions),
+    ...(displayName === undefined ? {} : { displayName }),
+    ...(logoUrl === undefined ? {} : { logoUrl }),
   };
 }
 
