@@ -79,6 +79,9 @@ export type AdminReservation = {
   createdAt: string;
 };
 
+const auditMaterialFields = ['title', 'description', 'category', 'condition'] as const;
+type AuditMaterialField = typeof auditMaterialFields[number];
+
 export type AdminAuditEvent = {
   id: string;
   action: string;
@@ -86,7 +89,12 @@ export type AdminAuditEvent = {
   institutionId: string | null;
   materialId: string | null;
   reservationId: string | null;
-  metadata: unknown;
+  actorName: string | null;
+  institutionName: string | null;
+  materialTitle: string | null;
+  reservationStatus: keyof typeof reservationStatusLabels | null;
+  facts: { expiresAt?: string; role?: 'STUDENT' | 'STAFF'; targetUserId?: string };
+  changes: { field: AuditMaterialField; before: string; after: string }[];
   createdAt: string;
 };
 
@@ -111,6 +119,8 @@ export type AdminReservationQuery = PageQuery & {
   studentId?: string;
 };
 export type AdminAuditQuery = PageQuery & {
+  from?: string;
+  to?: string;
   action?: string;
   institutionId?: string;
   actorId?: string;
@@ -229,16 +239,67 @@ function parseAdminReservation(value: unknown): AdminReservation {
   };
 }
 
+// A relation may have been deleted or may be absent in earlier responses.
+// Match its UUID before attributing a current directory label to an event.
+function auditReference(value: unknown, id: string | null, field: string) {
+  if (!id || !record(value) || value.id !== id) return null;
+  const label = value[field];
+  return typeof label === 'string' && label.trim() ? label : null;
+}
+
+function parseMaterialChanges(details: unknown): AdminAuditEvent['changes'] {
+  if (!record(details) || !Array.isArray(details.changedFields) ||
+      !record(details.before) || !record(details.after)) return [];
+  const changes: AdminAuditEvent['changes'] = [];
+  for (const field of auditMaterialFields) {
+    if (!details.changedFields.includes(field)) continue;
+    const before = details.before[field];
+    const after = details.after[field];
+    if (typeof before === 'string' && typeof after === 'string') {
+      changes.push({ field, before, after });
+    }
+  }
+  return changes;
+}
+
+function auditFacts(action: string, details: unknown): AdminAuditEvent['facts'] {
+  const facts: AdminAuditEvent['facts'] = {};
+  if (!record(details)) return facts;
+  if (action === 'reservation.create' && isDate(details.expiresAt)) {
+    const stamp = new Date(details.expiresAt).toISOString();
+    if (stamp === details.expiresAt) facts.expiresAt = stamp;
+  }
+  if (action === 'admin.user_role') {
+    if (details.role === 'STUDENT' || details.role === 'STAFF') facts.role = details.role;
+    if (typeof details.targetUserId === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(details.targetUserId)) {
+      facts.targetUserId = details.targetUserId;
+    }
+  }
+  return facts;
+}
+
 function parseAdminAuditEvent(value: unknown): AdminAuditEvent {
   if (!record(value) || !isDate(value.createdAt)) throw new Error('invalid');
+  const actorId = optionalUuid(value.actorId);
+  const institutionId = optionalUuid(value.institutionId);
+  const materialId = optionalUuid(value.materialId);
+  const reservationId = optionalUuid(value.reservationId);
+  const status = auditReference(value.reservation, reservationId, 'status');
+  const action = text(value.action);
   return {
     id: parseUuid(value.id),
-    action: text(value.action),
-    actorId: optionalUuid(value.actorId),
-    institutionId: optionalUuid(value.institutionId),
-    materialId: optionalUuid(value.materialId),
-    reservationId: optionalUuid(value.reservationId),
-    metadata: value.metadata,
+    action,
+    actorId,
+    institutionId,
+    materialId,
+    reservationId,
+    actorName: auditReference(value.actor, actorId, 'displayName'),
+    institutionName: auditReference(value.institution, institutionId, 'name'),
+    materialTitle: auditReference(value.material, materialId, 'title'),
+    reservationStatus: status && Object.hasOwn(reservationStatusLabels, status)
+      ? status as keyof typeof reservationStatusLabels : null,
+    facts: auditFacts(action, value.details),
+    changes: action === 'material.edit' ? parseMaterialChanges(value.details) : [],
     createdAt: value.createdAt,
   };
 }

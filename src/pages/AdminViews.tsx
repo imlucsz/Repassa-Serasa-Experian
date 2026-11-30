@@ -8,7 +8,6 @@ import {
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import {
-  listAdminAuditEvents,
   listAllAdminInstitutions,
   listAdminMaterials,
   listAdminReservations,
@@ -18,7 +17,6 @@ import {
 import { statusLabels, type MaterialStatus } from '../data/operations';
 import { categoryLabels, conditionLabels } from '../data/contract';
 import { Field } from '../ui/Field';
-import { actionLabel } from './Admin';
 import {
   Pager,
   Pill,
@@ -383,163 +381,6 @@ export function AdminReservationsPage() {
                                 new Date(reservation.completedAt),
                               )
                             : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pager
-                page={data.page}
-                pageSize={data.pageSize}
-                total={data.total}
-                busy={!result}
-                onPage={(next) => update({ page: String(next) })}
-              />
-            </>
-          )
-        }
-      </ReadState>
-    </section>
-  );
-}
-
-const knownActions = [
-  'admin.',
-  'admin.institution_approve',
-  'admin.institution_reject',
-  'admin.institution_activate',
-  'admin.institution_deactivate',
-  'admin.membership_assign',
-  'admin.membership_revoke',
-  'admin.user_role',
-  'admin.user_activate',
-  'admin.user_deactivate',
-  'institution.register',
-];
-
-export function AdminAuditPage() {
-  const [params, setParams] = useSearchParams();
-  const action = params.get('acao') ?? '';
-  const page = Math.max(1, Number(params.get('page')) || 1);
-  const [draft, setDraft] = useState(action);
-
-  const { result, refresh } = useRead(
-    useCallback(
-      (signal: AbortSignal) =>
-        listAdminAuditEvents(
-          { page, pageSize: PAGE_SIZE, action: action || undefined },
-          signal,
-        ),
-      [page, action],
-    ),
-  );
-  useEffect(() => {
-    document.title = 'Auditoria | RePassa';
-  }, []);
-
-  function update(next: Record<string, string>) {
-    const merged = { acao: action, ...next };
-    const entries = Object.entries(merged).filter(([, value]) => value);
-    setParams(new URLSearchParams(entries), { replace: true });
-  }
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    update({ acao: draft.trim(), page: '' });
-  }
-  function contextOf(event: {
-    institutionId: string | null;
-    materialId: string | null;
-    reservationId: string | null;
-  }) {
-    const parts: string[] = [];
-    if (event.institutionId)
-      parts.push('instituição ' + event.institutionId.slice(0, 8));
-    if (event.materialId)
-      parts.push('material ' + event.materialId.slice(0, 8));
-    if (event.reservationId)
-      parts.push('reserva ' + event.reservationId.slice(0, 8));
-    return parts.join(' · ') || '—';
-  }
-
-  return (
-    <section className="frame admin-page" aria-labelledby="aud-titulo">
-      <header className="admin-heading">
-        <div>
-          <p className="eyebrow">Administração</p>
-          <h1 id="aud-titulo">Histórico de auditoria</h1>
-        </div>
-        <p>
-          Trilha das ações administrativas e registros sensíveis. Use o nome
-          exato da ação ou um prefixo terminado em ponto, como
-          “admin.”.
-        </p>
-      </header>
-      <form className="admin-filters" role="search" onSubmit={search}>
-        <Field id="aud-action" label="Filtrar por ação">
-          <input
-            id="aud-action"
-            type="search"
-            list="aud-acoes"
-            value={draft}
-            placeholder="admin.institution_approve"
-            onChange={(event) => setDraft(event.target.value)}
-          />
-        </Field>
-        <datalist id="aud-acoes">
-          {knownActions.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
-        <button className="button" type="submit">
-          <Search size={14} aria-hidden="true" /> Filtrar
-        </button>
-      </form>
-      <ReadState result={result} refresh={refresh}>
-        {(data) =>
-          data.items.length === 0 ? (
-            <EmptyResults clearDraft={() => setDraft('')}>
-              Nenhum evento encontrado com este filtro.
-            </EmptyResults>
-          ) : (
-            <>
-              <p className="inst-total">
-                {data.total}{' '}
-                {data.total === 1
-                  ? 'evento encontrado'
-                  : 'eventos encontrados'}
-              </p>
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Evento</th>
-                      <th scope="col">Autor</th>
-                      <th scope="col">Contexto</th>
-                      <th scope="col">Data</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.map((event) => (
-                      <tr key={event.id}>
-                        <td data-label="Evento">
-                          <span className="admin-cell-main">
-                            {actionLabel(event.action)}
-                          </span>
-                          <span className="admin-cell-sub">{event.action}</span>
-                        </td>
-                        <td data-label="Autor">
-                          {event.actorId ? (
-                            <span title={event.actorId}>
-                              {event.actorId.slice(0, 8)}…
-                            </span>
-                          ) : (
-                            'Sistema'
-                          )}
-                        </td>
-                        <td data-label="Contexto">{contextOf(event)}</td>
-                        <td data-label="Data">
-                          {dateTime.format(new Date(event.createdAt))}
                         </td>
                       </tr>
                     ))}

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { mockCatalog } from './mockCatalog.ts';
 import {
+  canEditMaterial,
   cancelDonation,
+  editMaterial,
   confirmPickup,
   createDonation,
   getDashboard,
@@ -32,6 +34,7 @@ const [book] = (await mockCatalog.listMaterials()).items;
 const pending = {
   ...book,
   status: 'PENDING_RECEIPT',
+  version: 0,
   updatedAt: book.createdAt,
   receivedAt: null,
   rejectReason: null,
@@ -245,4 +248,31 @@ test('validation and conflict remain distinguishable from uncertain network outc
   });
   await assert.rejects(createDonation(input), { status: 0 });
   assert.equal(fetch.mock.callCount(), 3);
+});
+test('staff PATCH sends only metadata and the observed version, and validates the returned scope and version', async (t) => {
+  const original = { ...pending, status: 'AVAILABLE' as const, version: 7 };
+  const changed = { title: 'Novo título', status: 'DELIVERED', donorId: book.id };
+  const fetch = t.mock.method(globalThis, 'fetch', async (request: Request) => {
+    assert.equal(request.method, 'PATCH');
+    assert.equal(new URL(request.url).pathname, endpoint);
+    assert.deepEqual(await request.json(), { title: 'Novo título', expectedVersion: 7 });
+    return Response.json({ ...original, title: changed.title, version: 8 });
+  });
+  assert.equal((await editMaterial(original, changed)).version, 8);
+  fetch.mock.mockImplementation(async () => Response.json(original));
+  await assert.rejects(editMaterial(original, changed), { status: 502 });
+  assert.equal((await editMaterial(original, { title: original.title })).version, 7);
+  for (const version of [undefined, null, -1, 1.5, '7']) {
+    fetch.mock.mockImplementation(async () => Response.json({
+      items: [{ ...original, version }], page: 1, pageSize: 20, total: 1,
+    }));
+    await assert.rejects(listManagedMaterials(institutionId), { status: 502 });
+  }
+  fetch.mock.mockImplementation(async () => Response.json({ ...original, id: institutionId, version: 8 }));
+  await assert.rejects(editMaterial(original, changed), { status: 502 });
+});
+
+test('only pending and available materials are editable', () => {
+  for (const status of ['PENDING_RECEIPT', 'AVAILABLE'] as const) assert.ok(canEditMaterial(status));
+  for (const status of ['RESERVED', 'DELIVERED', 'CANCELED', 'REJECTED'] as const) assert.equal(canEditMaterial(status), false);
 });

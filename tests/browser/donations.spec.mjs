@@ -22,6 +22,7 @@ const material = {
   receivedAt: null,
   rejectReason: null,
   createdAt: now,
+  version: 0,
   updatedAt: now,
 };
 

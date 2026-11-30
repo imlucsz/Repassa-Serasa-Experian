@@ -16,6 +16,9 @@ export default defineConfig({
         ? [
             'api.spec.mjs',
             'institution.spec.mjs',
+            'partners.spec.mjs',
+            'stock.spec.mjs',
+            'protected-photos.spec.mjs',
             'student.spec.mjs',
             'donations.spec.mjs',
             'my-reservations.spec.mjs',

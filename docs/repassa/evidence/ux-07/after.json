@@ -1,0 +1,130 @@
+[
+  {
+    "width": 320,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 224,
+    "scrollChapterReads": 4,
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "axe": [],
+    "editorAxe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 148,
+    "scrollChapterReads": 4,
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "axe": [],
+    "editorAxe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 152,
+    "scrollChapterReads": 4,
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "axe": [],
+    "editorAxe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 140,
+    "scrollChapterReads": 4,
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "axe": [],
+    "editorAxe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "axe": [],
+    "cspViolations": []
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "postgres": "16.16",
+  "migration": "20261128120000_material_optimistic_versioning",
+  "chromium": "159.0.8154.6",
+  "checks": [
+    "Approved institution appears on Home. Pending institution and photo were hidden.",
+    "Pre-migration book photo rendered in staff receipts with no new upload and no-store.",
+    "Edited pending and available material from the UI. Updated title is in the public catalog.",
+    "Stale edit returned 409. Refreshed values and preserved draft were shown before an explicit retry.",
+    "Normal Chromium reload received 304 and displayed the cached public photo.",
+    "Logout removed the protected image. Other account, reserved item and deactivated institution were denied.",
+    "Audit showed filtered edits with actor, current names and historical before/after values. API pages were disjoint."
+  ],
+  "image": {
+    "initialStatus": 200,
+    "initialBodyBytes": 22904,
+    "browserReloadStatus": 304,
+    "revalidatedBodyBytes": 0,
+    "decodedWidth": 180
+  }
+}

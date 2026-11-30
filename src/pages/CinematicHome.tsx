@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuthUser } from '../data/auth';
 import { activeChapter, chapters } from './cinematicStory';
 import { CinematicFilm } from './CinematicFilm';
+import { HomeInstitutions } from './HomeInstitutions';
 import './cinematic-home.css';
 import './cinematic-edition.css';
 
@@ -235,6 +236,7 @@ export function CinematicHome() {
             </div>
           </div>
         </div>
+        <HomeInstitutions />
       </section>
     </div>
   );

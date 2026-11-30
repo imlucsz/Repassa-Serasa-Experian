@@ -51,6 +51,10 @@ test('concurrent 401 responses share one refresh and retry each request once', a
         ? new Request(input, init)
         : new Request(new URL(String(input), 'http://localhost'), init);
     const path = new URL(request.url).pathname;
+    assert.equal(request.cache, 'no-store');
+    if (path.startsWith('/api/v1/uploads/')) {
+      return new Response(null, { status: 204 });
+    }
     if (path.endsWith('/auth/login')) {
       return Response.json({
         accessToken: 'first-token',
@@ -95,6 +99,7 @@ test('concurrent 401 responses share one refresh and retry each request once', a
       [200, 200],
     );
     assert.deepEqual([...requestCounts.values()], [2, 2]);
+    await authenticatedFetch('/api/v1/uploads/00000000-0000-4000-8000-000000000001.webp');
     await assert.rejects(
       authenticatedFetch('https://outside.example/api/v1/private'),
       /API segura/,

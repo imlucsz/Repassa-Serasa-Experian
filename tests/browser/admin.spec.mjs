@@ -256,14 +256,15 @@ test('materiais, reservas e auditoria são consultas sem códigos de retirada', 
   ).toBeVisible();
   await expect(page.getByText('1234-5678-90')).toHaveCount(0);
   await page.goto('/admin/auditoria');
-  await expect(page.getByText('Instituição aprovada')).toBeVisible();
-  await page.getByLabel('Filtrar por ação').fill('admin.institution_');
+  await expect(page.getByRole('table').getByText('Instituição aprovada')).toBeVisible();
+  await page.getByLabel('Tipo de evento').selectOption({ label: 'Outro código ou prefixo' });
+  await page.getByLabel('Código ou prefixo do evento').fill('admin.institution_');
   await page.getByRole('button', { name: 'Filtrar' }).click();
   await expect(page).toHaveURL(/acao=admin\.institution_/);
   await expect(page.getByRole('status')).toHaveText('Nenhum evento encontrado com este filtro.');
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
-  await expect(page.getByLabel('Filtrar por ação')).toHaveValue('');
-  await expect(page.getByText('Instituição aprovada')).toBeVisible();
+  await expect(page.getByLabel('Tipo de evento')).toHaveValue('');
+  await expect(page.getByRole('table').getByText('Instituição aprovada')).toBeVisible();
 });
 
 test('estudantes e equipe não acessam a administração; cadastro institucional é aberto', async ({
@@ -318,4 +319,147 @@ test('o cadastro institucional envia os três campos públicos e confirma a aná
     publicAddress: 'Rua dos Testes, 10 — Centro',
     pickupInstructions: 'Balcão da entrada, seg–sex 9h–17h.',
   });
+});
+
+test('auditoria apresenta eventos, paginação e detalhes permitidos por teclado', async ({ page }) => {
+  const unknown = {
+    ...auditEvent,
+    action: 'future.unmapped_action',
+    actorId: null,
+    materialId: material.id,
+    metadata: { privateField: 'marcador sintético privado' },
+    createdAt: '2026-11-18T15:00:00Z',
+  };
+  await adminSession(page, (route, path, params) => {
+    expect(path).toBe('/admin/audit-events');
+    const current = Number(params.get('page'));
+    const action = params.get('action');
+    if (action) {
+      expect(action).toBe('auth.login');
+      expect(current).toBe(1);
+      return route.fulfill({ json: pageOf([], 1, 15) });
+    }
+    const item = current === 1 ? { ...auditEvent, action: 'material.receive' } : unknown;
+    return route.fulfill({ json: { items: [item], total: 16, page: current, pageSize: 15 } });
+  });
+  await page.goto('/admin/auditoria');
+  const table = page.getByRole('table', { name: 'Eventos registrados' });
+  await expect(table.getByText('Doação recebida')).toBeVisible();
+  await expect(table.getByText('material.receive')).toBeHidden();
+  await page.getByRole('button', { name: 'Próxima' }).click();
+  await expect(page).toHaveURL(/page=2/);
+  const disclosure = table.locator('summary', { hasText: 'Evento sem classificação' });
+  await disclosure.focus();
+  await page.keyboard.press('Enter');
+  await expect(table.getByText('future.unmapped_action')).toBeVisible();
+  await expect(table.getByText(material.id)).toBeVisible();
+  await expect(table.getByText(approved.id)).toBeVisible();
+  await expect(table.getByText('Sem autor registrado')).toBeVisible();
+  await expect(page.getByText('marcador sintético privado')).toHaveCount(0);
+  await page.getByLabel('Tipo de evento').selectOption({ label: 'Entrada na plataforma' });
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(page).toHaveURL(/\?acao=auth\.login$/);
+  await expect(page.getByRole('status')).toHaveText('Nenhum evento encontrado com este filtro.');
+  await expect(page.getByText('Filtro aplicado')).toContainText('Entrada na plataforma');
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByLabel('Tipo de evento')).toHaveValue('');
+  await expect(table.getByText('Doação recebida')).toBeVisible();
+});
+
+test('histórico sem eventos tem uma mensagem própria', async ({ page }) => {
+  await adminSession(page, (route, path) => {
+    expect(path).toBe('/admin/audit-events');
+    return route.fulfill({ json: pageOf([]) });
+  });
+  await page.goto('/admin/auditoria');
+  await expect(page.getByRole('status')).toHaveText('Nenhum evento registrado.');
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toHaveCount(0);
+});
+
+test('auditoria combina autor, instituição, evento e período inclusivo com as alterações registradas', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 844 });
+  const bounds = await page.evaluate(() => ({
+    from: new Date('2026-11-12T00:00:00.000').toISOString(),
+    to: new Date('2026-11-12T23:59:59.999').toISOString(),
+  }));
+  const editEvent = {
+    ...auditEvent,
+    action: 'material.edit',
+    materialId: material.id,
+    material: { id: material.id, title: 'Título atual' },
+    reservationId: reservation.id,
+    reservation: { id: reservation.id, status: 'COMPLETED' },
+    details: {
+      changedFields: ['title', 'description', 'condition', 'category', 'privateField'],
+      before: { title: 'Edição I', description: 'Texto curto', condition: 'FAIR', category: 'BOOK' },
+      after: { title: 'Edição II', description: 'Texto revisado', condition: 'GOOD', category: 'NOTEBOOK', privateField: 'sentinela privada' },
+    },
+    metadata: { internal: 'sentinela privada' },
+  };
+  await adminSession(page, (route, path, params) => {
+    expect(path).toBe('/admin/audit-events');
+    if (!params.has('action')) return route.fulfill({ json: pageOf([]) });
+    expect(Object.fromEntries(params)).toEqual({
+      action: 'material.edit', actorId: admin.id, institutionId: approved.id,
+      ...bounds, page: '1', pageSize: '15',
+    });
+    return route.fulfill({ json: pageOf([editEvent]) });
+  });
+  await page.goto('/admin/auditoria');
+  await page.getByLabel('Tipo de evento').selectOption('material.edit');
+  await page.getByLabel('Data inicial').fill('2026-11-12');
+  await page.getByLabel('Data final').fill('2026-11-12');
+  await page.getByText('Filtrar por autor ou instituição').click();
+  await page.getByRole('textbox', { name: 'ID do autor' }).fill(admin.id);
+  await page.getByRole('textbox', { name: 'ID da instituição' }).fill(approved.id);
+  await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Eventos registrados' });
+  for (const label of [admin.displayName, approved.name, 'Título atual', 'Reserva · Retirada concluída']) {
+    await expect(table.getByText(label, { exact: true })).toBeVisible();
+  }
+  await table.locator('summary', { hasText: 'Material atualizado' }).click();
+  const changes = table.getByRole('list', { name: 'Alterações registradas' });
+  await expect(changes.getByRole('listitem')).toHaveCount(4);
+  for (const value of ['Edição I', 'Edição II', 'Texto curto', 'Texto revisado', 'Livros', 'Cadernos', 'Com marcas de uso', 'Em bom estado']) {
+    await expect(changes.getByText(value, { exact: true })).toBeVisible();
+  }
+  await expect(table.getByText('material.edit', { exact: true })).toBeVisible();
+  await expect(page.getByText('sentinela privada')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('status')).toHaveText('Nenhum evento registrado.');
+});
+
+test('validação dos filtros reabre os identificadores e mantém o foco no UUID inválido', async ({ page }) => {
+  let reads = 0;
+  await adminSession(page, (route, path) => {
+    expect(path).toBe('/admin/audit-events');
+    reads++;
+    return route.fulfill({ json: pageOf([{
+      ...auditEvent, action: 'admin.user_role', details: { targetUserId: student.id, role: 'STAFF' },
+    }]) });
+  });
+  await page.goto('/admin/auditoria');
+  const table = page.getByRole('table');
+  await table.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(table.getByText('Função atribuída')).toBeVisible();
+  await expect(table.getByText('Equipe', { exact: true })).toBeVisible();
+  await expect(table.getByText(student.id)).toBeVisible();
+  const toggle = page.getByText('Filtrar por autor ou instituição');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  const author = page.getByRole('textbox', { name: 'ID do autor' });
+  await expect(author).toBeFocused();
+  await author.fill('inválido');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Filtrar', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(author).toBeVisible();
+  await expect(author).toBeFocused();
+  expect(reads).toBe(1);
 });
