@@ -93,6 +93,7 @@ test('an inaccessible directory offers a retry and shows only the returned activ
 });
 
 test('manual arrows and scoped keyboard navigation follow the public results in reduced motion', async ({ page }) => {
+  await page.clock.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await publicApi(page, (route) => route.fulfill({ json: pageOf(points) }));
   await page.goto('/');
@@ -102,6 +103,9 @@ test('manual arrows and scoped keyboard navigation follow the public results in 
   const previous = section.getByRole('button', { name: 'Instituição anterior' });
   const next = section.getByRole('button', { name: 'Próxima instituição' });
   await expect(previous).toBeDisabled();
+  await expect(section.getByRole('button', { name: 'Iniciar rotação automática' })).toBeVisible();
+  await page.clock.runFor(6_100);
+  await expect(section.getByRole('heading', { level: 4 })).toHaveText(points[0].name);
   await next.click();
   await expect(section.getByRole('status')).toContainText(points[1].name);
   await track.focus();
@@ -117,6 +121,58 @@ test('manual arrows and scoped keyboard navigation follow the public results in 
   await expect(track).toBeFocused();
   await expect(section.getByRole('status')).toContainText('2 de 3');
   expect(await section.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('autoplay advances, loops and can be paused and restarted', async ({ page }) => {
+  await page.clock.install();
+  await publicApi(page, route => route.fulfill({ json: pageOf(points) }));
+  await page.goto('/');
+  const section = directory(page);
+  const slide = section.getByRole('heading', { level: 4 });
+  const pause = section.getByRole('button', { name: 'Pausar rotação automática' });
+  const play = section.getByRole('button', { name: 'Iniciar rotação automática' });
+  await section.scrollIntoViewIfNeeded();
+  await expect(slide).toBeInViewport();
+  await expect(pause).toBeVisible();
+  await expect(section.getByRole('status')).toHaveAttribute('aria-live', 'off');
+  for (const index of [1, 2, 0]) {
+    await page.clock.runFor(6_100);
+    await expect(slide).toHaveText(points[index].name);
+  }
+  await pause.click();
+  await page.mouse.move(0, 0);
+  await expect(section.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+  await page.clock.runFor(6_100);
+  await expect(slide).toHaveText(points[0].name);
+  await play.click();
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(6_100);
+  await expect(slide).toHaveText(points[1].name);
+});
+
+test('autoplay waits while hovered or offscreen and stops on keyboard entry', async ({ page }) => {
+  await page.clock.install();
+  await publicApi(page, route => route.fulfill({ json: pageOf(points) }));
+  await page.goto('/');
+  const section = directory(page);
+  const slide = section.getByRole('heading', { level: 4 });
+  await section.scrollIntoViewIfNeeded();
+  await expect(slide).toBeInViewport();
+  await slide.hover();
+  await page.clock.runFor(6_100);
+  await expect(slide).toHaveText(points[0].name);
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(slide).not.toBeInViewport();
+  await page.clock.runFor(6_100);
+  await expect(slide).toHaveText(points[0].name);
+
+  await section.scrollIntoViewIfNeeded();
+  await section.getByRole('heading', { level: 3 }).focus();
+  await page.keyboard.press('Tab');
+  await expect(section.getByRole('button', { name: 'Iniciar rotação automática' })).toBeFocused();
+  await page.clock.runFor(6_100);
+  await expect(slide).toHaveText(points[0].name);
 });
 
 test.describe('touch directory', () => {

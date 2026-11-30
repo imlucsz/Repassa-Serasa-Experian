@@ -68,9 +68,13 @@
 }
 
 .home-points-footer {
-  flex-direction: column;
+  justify-content: center;
   margin-top: 10px;
-  gap: 18px;
+}
+
+.home-points-controls {
+  justify-content: center;
+  margin-bottom: 16px;
 }
 
 .home-points-controls span[role='status'] {
@@ -94,7 +98,7 @@
   cursor: default;
 }
 
-.home-points-controls button[aria-disabled='false']:hover {
+.home-points-controls button:not([aria-disabled='true']):hover {
   color: var(--forest);
   background: var(--ivory);
 }
@@ -113,4 +117,15 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-points-track[data-autoplay] .home-point[aria-hidden='false'] {
+    animation: home-point-reveal 240ms ease-out both;
+  }
+
+  @keyframes home-point-reveal {
+    from { opacity: .35; }
+    to { opacity: 1; }
+  }
 }

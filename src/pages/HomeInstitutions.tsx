@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Pause, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { InstitutionMark } from '../components/InstitutionMark';
 import { listInstitutions, type Institution } from '../data/catalog';
@@ -9,17 +9,62 @@ type Directory =
   | { state: 'loading' | 'error' }
   | { state: 'ready'; institutions: Institution[] };
 
+const rotationDelay = 6_000;
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
 function InstitutionCarousel({ institutions }: { institutions: Institution[] }) {
   const [active, setActive] = useState(0);
+  const [rotationEnabled, setRotationEnabled] = useState(
+    () => !window.matchMedia(reducedMotionQuery).matches,
+  );
+  const [inView, setInView] = useState(() => !window.IntersectionObserver);
+  const [tabVisible, setTabVisible] = useState(() => !document.hidden);
+  const [hovered, setHovered] = useState(false);
   const track = useRef<HTMLDivElement>(null);
-  const multiple = institutions.length > 1;
+  const rotationControl = useRef<HTMLButtonElement>(null);
+  const count = institutions.length;
+  const multiple = count > 1;
+  const rotating = multiple && rotationEnabled && inView && tabVisible && !hovered;
   const current = institutions[active];
   const currentName = current.displayName || current.name;
 
-  function show(index: number) {
-    if (index < 0 || index >= institutions.length || !track.current) return;
-    track.current.scrollTo({ left: index * track.current.clientWidth, behavior: 'instant' });
+  const show = useCallback((index: number) => {
+    const viewport = track.current;
+    if (index < 0 || index >= count || !viewport?.clientWidth) return;
+    viewport.scrollTo({ left: index * viewport.clientWidth, behavior: 'instant' });
     setActive(index);
+  }, [count]);
+
+  useEffect(() => {
+    if (!multiple) return;
+    const media = window.matchMedia(reducedMotionQuery);
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setRotationEnabled(false);
+    };
+    const onVisibility = () => setTabVisible(!document.hidden);
+    media.addEventListener('change', onMotionChange);
+    document.addEventListener('visibilitychange', onVisibility);
+    const observer = window.IntersectionObserver && track.current
+      ? new IntersectionObserver(([entry]) => setInView(entry.intersectionRatio >= .5), { threshold: .5 })
+      : null;
+    if (observer && track.current) observer.observe(track.current);
+
+    return () => {
+      observer?.disconnect();
+      media.removeEventListener('change', onMotionChange);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [multiple]);
+
+  useEffect(() => {
+    if (!rotating) return;
+    const timer = window.setTimeout(() => show((active + 1) % count), rotationDelay);
+    return () => window.clearTimeout(timer);
+  }, [active, count, rotating, show]);
+
+  function manualShow(index: number) {
+    setRotationEnabled(false);
+    show(index);
   }
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -29,22 +74,58 @@ function InstitutionCarousel({ institutions }: { institutions: Institution[] }) 
     };
     if (!Object.hasOwn(targets, event.key)) return;
     event.preventDefault();
-    show(targets[event.key]);
+    manualShow(targets[event.key]);
   }
 
   return (
-    <div className="home-points-directory">
+    <div
+      className="home-points-directory"
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false); }}
+      onFocusCapture={event => {
+        const control = rotationControl.current;
+        const byPointer = control?.isSameNode(event.target) && !control.matches(':focus-visible');
+        if (!byPointer && !event.currentTarget.contains(event.relatedTarget)) setRotationEnabled(false);
+      }}
+    >
+      {multiple && (
+        <div className="home-points-controls">
+          <button type="button" ref={rotationControl}
+            aria-label={rotationEnabled ? 'Pausar rotação automática' : 'Iniciar rotação automática'}
+            onClick={() => setRotationEnabled(enabled => !enabled)}>
+            {rotationEnabled ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
+          </button>
+          <span role="status" aria-live={rotationEnabled ? 'off' : 'polite'} aria-atomic="true">
+            <span className="home-points-reader">{currentName}, </span>
+            {active + 1} de {count}
+          </span>
+          <button type="button" aria-label="Instituição anterior" aria-disabled={active === 0}
+            onClick={() => manualShow(active - 1)}>
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Próxima instituição" aria-disabled={active === count - 1}
+            onClick={() => manualShow(active + 1)}>
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <div
         className="home-points-track"
+        data-autoplay={multiple && rotationEnabled || undefined}
         ref={track}
         role={multiple ? 'group' : undefined}
         aria-label={multiple ? 'Instituições cadastradas' : undefined}
         aria-roledescription={multiple ? 'carrossel' : undefined}
         tabIndex={multiple ? 0 : undefined}
         onKeyDown={multiple ? navigate : undefined}
+        onPointerDown={multiple ? () => setRotationEnabled(false) : undefined}
+        onWheel={multiple ? event => {
+          if (event.deltaX !== 0 || event.shiftKey) setRotationEnabled(false);
+        } : undefined}
         onScroll={multiple ? ({ currentTarget }) => {
+          if (!currentTarget.clientWidth) return;
           const index = Math.round(currentTarget.scrollLeft / currentTarget.clientWidth);
-          setActive(Math.min(institutions.length - 1, Math.max(0, index)));
+          setActive(Math.min(count - 1, Math.max(0, index)));
         } : undefined}
       >
         {institutions.map((institution, index) => {
@@ -65,20 +146,6 @@ function InstitutionCarousel({ institutions }: { institutions: Institution[] }) 
         >
           Ver materiais desta instituição <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
-        {multiple && (
-          <div className="home-points-controls">
-            <span role="status" aria-atomic="true">
-              <span className="home-points-reader">{currentName}, </span>
-              {active + 1} de {institutions.length}
-            </span>
-            <button type="button" aria-label="Instituição anterior" aria-disabled={active === 0} onClick={() => show(active - 1)}>
-              <ArrowLeft size={18} aria-hidden="true" />
-            </button>
-            <button type="button" aria-label="Próxima instituição" aria-disabled={active === institutions.length - 1} onClick={() => show(active + 1)}>
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
