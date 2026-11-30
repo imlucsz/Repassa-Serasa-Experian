@@ -1,0 +1,55 @@
+.audit-applied {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: .9rem;
+  margin-top: -8px;
+  overflow-wrap: anywhere;
+}
+.audit-applied strong { margin-inline-start: .4em; }
+.audit-applied button { background: transparent; border: 0; font: inherit; cursor: pointer; }
+.audit-table td { vertical-align: top; }
+.audit-table td:nth-child(n + 2) { padding-block: 26px; }
+.audit-details summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.audit-details summary::-webkit-details-marker { display: none; }
+.audit-details summary:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.audit-icon, .audit-chevron { flex: none; color: var(--emerald); }
+.audit-details[open] .audit-chevron { transform: rotate(180deg); }
+.audit-details dl {
+  display: grid;
+  gap: 10px;
+  margin-block: 6px;
+  padding: 10px 14px;
+  border-inline-start: 2px solid var(--line);
+}
+.audit-details dt { font-size: .82rem; color: var(--muted); }
+.audit-details dd { font: .85rem/1.45 var(--mono); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .audit-table td:nth-child(n + 2) { padding-block: 5px; }
+}
+.audit-id-filters { flex-basis: 100%; }
+.audit-id-filters summary { width: fit-content; cursor: pointer; padding-block: 10px; font-weight: 600; font-size: .9rem; }
+.audit-id-filters > div { display: flex; flex-wrap: wrap; gap: 12px; }
+.audit-changes { list-style: none; margin-block: 8px; padding: 0; }
+.audit-changes li { margin-block: 12px; }
+.audit-changes dd { font: inherit; white-space: pre-wrap; }
+.audit-context { display: block; }
+.audit-context + .audit-context { margin-top: 3px; }
+.audit-directory-note { margin-block: 12px; color: var(--muted); font-size: .85rem; }
+@media (max-width: 760px) {
+  .audit-table .audit-context { grid-column: 2; }
+}
+@media (max-width: 600px) {
+  .audit-filters .audit-id-filters { grid-column: 1 / -1; }
+  .audit-filters input, .audit-filters select { width: 100%; min-width: 0; }
+}

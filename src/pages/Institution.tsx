@@ -11,7 +11,8 @@ import {
   Building2,
   Check,
   MapPin,
-  PackageCheck,
+  ChevronDown,
+  Pencil,
   Search,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -22,7 +23,9 @@ import {
 } from '../data/catalog';
 import { useAuthUser } from '../data/auth';
 import {
+  canEditMaterial,
   getDashboard,
+  OperationError,
   listManagedMaterials,
   listMemberships,
   receiveMaterial,
@@ -33,6 +36,7 @@ import {
 } from '../data/operations';
 import { ProtectedMaterialImage } from '../components/ProtectedMaterialImage';
 import { Field } from '../ui/Field';
+import { MaterialEditDialog } from './MaterialEdit';
 import { PickupDesk } from './PickupDesk';
 import './institution.css';
 
@@ -413,7 +417,7 @@ function DecisionDialog({
   );
 }
 
-const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' });
+const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
 function formatDate(value: string) {
   return date.format(new Date(value));
 }
@@ -434,6 +438,7 @@ function MaterialList({
     material: ManagedMaterial;
     kind: Decision;
   } | null>(null);
+  const [editing, setEditing] = useState<ManagedMaterial | null>(null);
   const [notice, setNotice] = useState('');
   const message = useRef<HTMLParagraphElement>(null);
   const read = useCallback(
@@ -451,6 +456,12 @@ function MaterialList({
     [filters, institution.id, receipts],
   );
   const { result, refresh } = useRead(read);
+  const readError = result && 'error' in result ? result.error : undefined;
+  const accessLost = readError instanceof OperationError && [401, 403, 404].includes(readError.status);
+  useEffect(() => {
+    if (accessLost) setEditing(null);
+  }, [accessLost]);
+
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -540,61 +551,66 @@ function MaterialList({
                 <ul className="inst-list">
                   {page.items.map((item) => (
                     <li key={item.id}>
-                      {receipts && (
-                        <ProtectedMaterialImage
-                          material={item}
-                          className="inst-review-image"
-                        />
-                      )}
+                      <ProtectedMaterialImage material={item} className="inst-review-image" deferred />
                       <div className="inst-material">
-                        <p className="meta">{categoryLabels[item.category]}</p>
+                        <div className="inst-material-meta">
+                          <span className="meta">{categoryLabels[item.category]}</span>
+                          <span className="inst-status" data-status={item.status}>
+                            {statusLabels[item.status]}
+                          </span>
+                        </div>
                         <h2>{item.title}</h2>
-                        <p>
-                          {conditionLabels[item.condition]} · Cadastrado em{' '}
-                          {formatDate(item.createdAt)}
-                        </p>
-                        {receipts && <p>{item.description}</p>}
-                        {!receipts && (
-                          <details>
-                            <summary>Dados da doação</summary>
-                            <p>{item.description}</p>
+                        <p>{conditionLabels[item.condition]}</p>
+                        <details className="inst-donation-details">
+                          <summary>
+                            Dados da doação <ChevronDown size={15} aria-hidden="true" />
+                          </summary>
+                          <p>{item.description}</p>
+                          <dl>
+                            <div>
+                              <dt>Cadastro</dt>
+                              <dd><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></dd>
+                            </div>
                             {item.receivedAt && (
-                              <p>Recebido em {formatDate(item.receivedAt)}</p>
+                              <div>
+                                <dt>Recebimento</dt>
+                                <dd><time dateTime={item.receivedAt}>{formatDate(item.receivedAt)}</time></dd>
+                              </div>
                             )}
-                            {item.rejectReason && (
-                              <p>Motivo da recusa: {item.rejectReason}</p>
-                            )}
-                            <p>
-                              Última atualização em {formatDate(item.updatedAt)}
-                            </p>
-                          </details>
-                        )}
+                            <div>
+                              <dt>Última atualização</dt>
+                              <dd><time dateTime={item.updatedAt}>{formatDate(item.updatedAt)}</time></dd>
+                            </div>
+                          </dl>
+                          {item.rejectReason && <p>Motivo da recusa: {item.rejectReason}</p>}
+                        </details>
                       </div>
-                      {receipts ? (
+                      {(receipts || canEditMaterial(item.status)) && (
                         <div className="inst-actions">
+                          {receipts && <>
                           <button
                             className="button primary"
-                            onClick={() =>
-                              setDecision({ material: item, kind: 'receive' })
-                            }
+                            onClick={() => setDecision({ material: item, kind: 'receive' })}
                           >
-                            <Check size={16} />
+                            <Check size={16} aria-hidden="true" />
                             Receber
                           </button>
                           <button
                             className="button"
-                            onClick={() =>
-                              setDecision({ material: item, kind: 'reject' })
-                            }
+                            onClick={() => setDecision({ material: item, kind: 'reject' })}
                           >
                             Recusar
                           </button>
+                          </>}
+                          {canEditMaterial(item.status) && (
+                            <button
+                              className="inst-edit-trigger" type="button" id={'edit-material-' + item.id}
+                              onClick={() => { setNotice(''); setEditing(item); }}
+                            >
+                              <Pencil size={14} aria-hidden="true" /> Editar material
+                            </button>
+                          )}
                         </div>
-                      ) : (
-                        <span className="inst-status">
-                          <PackageCheck size={15} />
-                          {statusLabels[item.status]}
-                        </span>
                       )}
                     </li>
                   ))}
@@ -631,6 +647,27 @@ function MaterialList({
           </>
         )}
       </ReadState>
+      {editing && !accessLost && (
+        <MaterialEditDialog
+          original={editing}
+          latest={result && 'data' in result ? result.data.items.find((item) => item.id === editing.id) : undefined}
+          loading={!result}
+          readFailed={Boolean(readError)}
+          reload={refresh}
+          close={() => {
+            setEditing(null);
+            requestAnimationFrame(() => {
+              (document.getElementById('edit-material-' + editing.id) ?? message.current)?.focus();
+            });
+          }}
+          settled={(notice) => {
+            setEditing(null);
+            setNotice(notice);
+            refresh();
+            requestAnimationFrame(() => message.current?.focus());
+          }}
+        />
+      )}
       {decision && (
         <DecisionDialog
           material={decision.material}

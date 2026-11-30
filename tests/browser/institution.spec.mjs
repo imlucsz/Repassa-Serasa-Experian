@@ -12,6 +12,7 @@ function pending(institution, id, title) {
     imageUrl: null,
     status: 'PENDING_RECEIPT',
     createdAt: '2026-11-19T16:00:00Z',
+    version: 0,
     updatedAt: '2026-11-19T16:00:00Z',
     receivedAt: null,
     rejectReason: null,
@@ -35,9 +36,11 @@ test('staff confirm physical receipt and give a reason before rejecting a donati
   atlas.imageUrl = '/api/v1/uploads/4912e501-d578-47c0-bf62-009bc1109d57.png';
   const items = [atlas, notes];
   const posts = [];
+  let photoRequests = 0;
   const base = '/institutions/' + north.id + '/materials';
   await staffSession(page, async (route, path, params) => {
     if (path.startsWith('/uploads/')) {
+      photoRequests++;
       return route.fulfill({
         contentType: 'image/png',
         body: Buffer.from(
@@ -87,6 +90,7 @@ test('staff confirm physical receipt and give a reason before rejecting a donati
   await receive.click();
   let dialog = page.getByRole('dialog');
   await expect(photo).toHaveCount(2);
+  expect(photoRequests).toBe(1);
   await dialog.getByRole('button', { name: 'Confirmar recebimento' }).click();
   await expect(dialog).toBeVisible();
   expect(posts).toHaveLength(0);

@@ -1,0 +1,110 @@
+[
+  {
+    "width": 320,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 444,
+    "scrollChapterReads": 0,
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 320,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 160,
+    "scrollChapterReads": 0,
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 390,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 204,
+    "scrollChapterReads": 0,
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 768,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/",
+    "initialDirectoryRequests": 0,
+    "heroLcpMs": 180,
+    "scrollChapterReads": 0,
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/instituicao/estoque",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/instituicao/recebimentos",
+    "overflow": false,
+    "cspViolations": []
+  },
+  {
+    "width": 1440,
+    "route": "/admin/auditoria",
+    "overflow": false,
+    "cspViolations": []
+  }
+]

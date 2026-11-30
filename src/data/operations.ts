@@ -22,6 +22,7 @@ export const statusLabels = {
 export type MaterialStatus = keyof typeof statusLabels;
 export type ManagedMaterial = Omit<Material, 'status'> & {
   status: MaterialStatus;
+  version: number;
   updatedAt: string;
   receivedAt: string | null;
   rejectReason: string | null;
@@ -104,6 +105,9 @@ function parseManaged(value: unknown): ManagedMaterial {
     !record(value) ||
     typeof value.status !== 'string' ||
     !Object.hasOwn(statusLabels, value.status) ||
+    typeof value.version !== 'number' ||
+    !Number.isSafeInteger(value.version) ||
+    value.version < 0 ||
     !isDate(value.updatedAt) ||
     !(value.receivedAt === null || isDate(value.receivedAt)) ||
     !(value.rejectReason === null || typeof value.rejectReason === 'string')
@@ -112,6 +116,7 @@ function parseManaged(value: unknown): ManagedMaterial {
   return {
     ...parseMaterialFields(value),
     status: value.status as MaterialStatus,
+    version: value.version,
     updatedAt: value.updatedAt,
     receivedAt: value.receivedAt,
     rejectReason: value.rejectReason,
@@ -309,6 +314,37 @@ export function listManagedMaterials(
     query,
     signal,
     institutionId,
+  );
+}
+
+export type MaterialFields = Pick<ManagedMaterial, 'title' | 'description' | 'category' | 'condition'>;
+
+export function canEditMaterial(status: MaterialStatus) {
+  return status === 'AVAILABLE' || status === 'PENDING_RECEIPT';
+}
+
+export function editMaterial(
+  original: ManagedMaterial,
+  changes: Partial<MaterialFields>,
+  signal?: AbortSignal,
+) {
+  const { title, description, category, condition } = changes;
+  return request(
+    institutionMaterials(original.institution.id) + '/' + parseUuid(original.id),
+    {
+      method: 'PATCH',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: original.version, title, description, category, condition }),
+    },
+    (value) => {
+      const updated = expectChange(original.status, original.institution.id, original.id)(value);
+      const changed = Object.entries({ title, description, category, condition })
+        .some(([key, field]) => field !== undefined && field !== original[key as keyof MaterialFields]);
+      if (updated.version !== original.version + (changed ? 1 : 0)) invalid();
+      return updated;
+    },
+    200,
   );
 }
 

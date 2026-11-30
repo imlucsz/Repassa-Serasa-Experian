@@ -90,6 +90,11 @@ export const auditEvent = {
   institutionId: approved.id,
   materialId: null,
   reservationId: null,
+  actor: { id: admin.id, displayName: admin.displayName },
+  institution: { id: approved.id, name: approved.name },
+  material: null,
+  reservation: null,
+  details: {},
   metadata: {},
   createdAt: '2026-11-12T12:00:00Z',
 };

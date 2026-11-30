@@ -149,7 +149,7 @@ const router = createBrowserRouter([
           {
             path: 'admin/auditoria',
             lazy: async () => ({
-              Component: (await import('./pages/AdminViews')).AdminAuditPage,
+              Component: (await import('./pages/AdminAudit')).AdminAuditPage,
             }),
           },
         ],

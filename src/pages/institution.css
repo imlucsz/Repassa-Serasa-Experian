@@ -98,12 +98,16 @@
   border-top: 2px solid var(--forest);
 }
 .inst-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: clamp(72px, 8vw, 92px) minmax(0, 1fr) auto;
   align-items: start;
+  column-gap: clamp(14px, 2.2vw, 32px);
+  row-gap: 8px;
   border-bottom: 1px solid var(--line);
-  padding-block: 22px;
+  padding-block: 18px;
+}
+.inst-list .inst-actions {
+  justify-self: end;
 }
 
 .protected-material-image {
@@ -121,9 +125,8 @@
   object-fit: cover;
 }
 .inst-review-image {
-  flex: 0 0 clamp(88px, 10vw, 126px);
+  width: 100%;
   aspect-ratio: 2 / 3;
-  margin-top: 4px;
 }
 .inst-dialog-image {
   height: min(240px, 42dvh);
@@ -151,16 +154,69 @@
 .inst-material p + p:not(.meta) {
   margin-top: 0.4rem;
 }
-.inst-material summary {
-  cursor: pointer;
-  font-weight: 600;
-  min-height: 44px;
-  padding-block: 12px;
+.inst-material-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  align-items: center;
+}
+.inst-list .inst-material {
+  max-width: none;
+}
+.inst-list .inst-material h2 {
+  font-size: clamp(1.38rem, 2.2vw, 1.8rem);
+  margin-block: 5px 2px;
 }
 .inst-status {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+.inst-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.inst-status[data-status='AVAILABLE'] {
+  color: var(--emerald);
+}
+.inst-status[data-status='PENDING_RECEIPT']::before {
+  background: var(--coral);
+}
+.inst-donation-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 44px;
   color: var(--forest);
   font-weight: 650;
-  padding-block: 3px;
+  font-size: 0.875rem;
+}
+.inst-donation-details summary::-webkit-details-marker {
+  display: none;
+}
+.inst-donation-details[open] summary svg {
+  transform: rotate(180deg);
+}
+.inst-donation-details p {
+  white-space: pre-line;
+  max-width: 70ch;
+}
+.inst-donation-details dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-block: 10px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--line);
+  font-size: 0.875rem;
+}
+.inst-donation-details dt {
+  color: var(--muted);
 }
 .inst-dialog {
   width: min(440px, calc(100% - 32px));
@@ -256,12 +312,12 @@
     border-top: 1px solid var(--line);
   }
   .inst-list li {
-    flex-direction: column;
-    gap: 12px;
+    grid-template-columns: clamp(54px, 16vw, 80px) minmax(0, 1fr);
+    padding-block: 14px;
   }
-  .inst-review-image {
-    flex-basis: auto;
-    width: min(100%, 180px);
+  .inst-list .inst-actions {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
   .inst-unit,
   .inst-unit .field {
@@ -277,4 +333,47 @@
   .inst-page .pager {
     flex-wrap: wrap;
   }
+}
+.inst-edit-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.inst-field-error {
+  color: #893b28;
+  font-size: .875rem;
+}
+.inst-edit-trigger {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--emerald);
+  font-weight: 650;
+  font-size: .875rem;
+}
+.inst-edit-conflict {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--paper);
+  border-inline-start: 3px solid var(--coral);
+}
+.inst-edit-conflict h3 {
+  font-size: 1.3rem;
+}
+.inst-edit-conflict dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  font-size: 0.875rem;
+}
+.inst-edit-conflict dt {
+  color: var(--muted);
 }

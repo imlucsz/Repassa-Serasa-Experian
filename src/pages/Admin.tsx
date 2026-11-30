@@ -11,28 +11,13 @@ import {
   type AdminInstitution,
 } from '../data/admin';
 import { ReadState, useRead } from './adminShared';
+import { auditAction } from './auditActions';
 import './admin.css';
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
   timeStyle: 'short',
 });
-
-export function actionLabel(action: string) {
-  const labels: Record<string, string> = {
-    'admin.institution_approve': 'Instituição aprovada',
-    'admin.institution_reject': 'Instituição recusada',
-    'admin.institution_activate': 'Instituição reativada',
-    'admin.institution_deactivate': 'Instituição suspensa',
-    'admin.membership_assign': 'Membro vinculado',
-    'admin.membership_revoke': 'Membro desvinculado',
-    'admin.user_role': 'Função alterada',
-    'admin.user_activate': 'Usuário reativado',
-    'admin.user_deactivate': 'Usuário desativado',
-    'institution.register': 'Cadastro institucional',
-  };
-  return labels[action] ?? action;
-}
 
 interface DashboardData {
   pending: { items: AdminInstitution[]; total: number };
@@ -143,7 +128,7 @@ export function AdminDashboardPage() {
                         <tr key={event.id}>
                           <td data-label="Evento">
                             <span className="admin-cell-main">
-                              {actionLabel(event.action)}
+                              {auditAction(event.action).label}
                             </span>
                           </td>
                           <td data-label="Data">

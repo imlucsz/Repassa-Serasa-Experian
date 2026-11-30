@@ -309,3 +309,65 @@ test('institution registration posts the three public fields to /institutions', 
   );
   await assert.rejects(registerInstitution(input), { status: 401 });
 });
+
+test('audit read projects allowlisted matches and material changes without retaining arbitrary details', async (t) => {
+  const details = {
+    changedFields: ['title', 'category', 'description', 'privateField', '__proto__', 'title'],
+    before: { title: 'Edição I', category: 'BOOK', description: { private: 'redacted' }, privateField: 'redacted' },
+    after: { title: 'Edição II', category: 'NOTEBOOK', description: 'Descrição nova', privateField: 'redacted' },
+  };
+  const event = {
+    id: book.id, action: 'material.edit', createdAt: book.createdAt,
+    actorId: admin.id, institutionId: institution.id, materialId: book.id, reservationId: null,
+    actor: { id: admin.id, displayName: 'Nome atual', email: 'redacted' },
+    institution: { id: institution.id, name: 'Instituição atual', metadata: 'redacted' },
+    material: { id: book.id, title: 'Título atual' }, reservation: null,
+    metadata: { internal: 'redacted' }, details,
+  };
+  const legacy = {
+    ...event, action: 'future.action', actor: { id: book.id, displayName: 'redacted' },
+    institution: null, material: undefined, details: undefined,
+  };
+  const filters = {
+    action: 'material.edit', actorId: admin.id, institutionId: institution.id,
+    from: '2026-11-01T03:00:00.000Z', to: '2026-12-01T02:59:59.999Z',
+  };
+  t.mock.method(globalThis, 'fetch', async (request: Request) => {
+    const search = new URL(request.url).searchParams;
+    for (const [key, value] of Object.entries(filters)) assert.equal(search.get(key), value);
+    return Response.json(pageOf([event, legacy]));
+  });
+  const { items: [parsed, missing] } = await listAdminAuditEvents(filters);
+  assert.equal(parsed.actorName, 'Nome atual');
+  assert.equal(parsed.institutionName, 'Instituição atual');
+  assert.equal(parsed.materialTitle, 'Título atual');
+  assert.deepEqual(parsed.changes, [
+    { field: 'title', before: 'Edição I', after: 'Edição II' },
+    { field: 'category', before: 'BOOK', after: 'NOTEBOOK' },
+  ]);
+  assert.equal('metadata' in parsed || 'details' in parsed, false);
+  assert.doesNotMatch(JSON.stringify(parsed), /redacted/);
+  assert.equal(missing.actorName, null);
+  assert.equal(missing.institutionName, null);
+  assert.equal(missing.materialTitle, null);
+  assert.deepEqual(missing.changes, []);
+});
+
+test('audit facts expose only validated values from the action that produced them', async (t) => {
+  const base = {
+    id: book.id, createdAt: book.createdAt, actorId: null, institutionId: null, materialId: null, reservationId: null,
+  };
+  const details = { targetUserId: admin.id, role: 'STAFF', expiresAt: '2026-11-29T12:00:00.000Z', privateField: 'private' };
+  const events = [
+    { ...base, action: 'reservation.create', details },
+    { ...base, action: 'admin.user_role', details },
+    { ...base, action: 'admin.user_role', details: { role: 'ADMIN', targetUserId: 'private' } },
+    { ...base, action: 'reservation.create', details: { expiresAt: 'private' } },
+    { ...base, action: 'future.action', details },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => Response.json(pageOf(events)));
+  const { items } = await listAdminAuditEvents();
+  assert.deepEqual(items.map(({ facts }) => facts), [
+    { expiresAt: details.expiresAt }, { targetUserId: admin.id, role: 'STAFF' }, {}, {}, {},
+  ]);
+});
