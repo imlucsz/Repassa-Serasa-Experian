@@ -1,12 +1,9 @@
 import type { AuditEvent, Institution, Material, Membership, Reservation, User } from '@prisma/client';
+import { toInstitutionDto, type InstitutionDto } from '../institutions/institution.mapper';
 import { toMaterialDto, type MaterialDto } from '../materials/material.mapper';
 
 /** Admin institution view — includes lifecycle fields hidden from the public DTO. */
-export interface AdminInstitutionDto {
-  id: string;
-  name: string;
-  publicAddress: string;
-  pickupInstructions: string;
+export interface AdminInstitutionDto extends InstitutionDto {
   status: Institution['status'];
   isActive: boolean;
   memberCount: number;
@@ -21,10 +18,7 @@ type InstitutionWithCounts = Institution & {
 
 export function toAdminInstitutionDto(i: InstitutionWithCounts): AdminInstitutionDto {
   return {
-    id: i.id,
-    name: i.name,
-    publicAddress: i.publicAddress,
-    pickupInstructions: i.pickupInstructions,
+    ...toInstitutionDto(i),
     status: i.status,
     isActive: i.isActive,
     memberCount: i._count.memberships,

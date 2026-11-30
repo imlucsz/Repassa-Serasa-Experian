@@ -16,6 +16,8 @@ import {
   type AdminUserDto,
 } from './admin.mapper';
 import { toMaterialDto, type MaterialDto } from '../materials/material.mapper';
+import { assertInstitutionIdentityAvailable, claimInstitutionLogo } from '../institutions/institution-profile';
+import type { UpdateInstitutionProfileDto } from './dto/admin-requests.dto';
 import type {
   AdminAuditQueryDto,
   AdminInstitutionQueryDto,
@@ -62,6 +64,7 @@ export class AdminService {
         ? {
             OR: [
               { name: { contains: query.q, mode: 'insensitive' } },
+              { displayName: { contains: query.q, mode: 'insensitive' } },
               { publicAddress: { contains: query.q, mode: 'insensitive' } },
             ],
           }
@@ -78,6 +81,50 @@ export class AdminService {
       this.prisma.institution.count({ where }),
     ]);
     return { items: items.map(toAdminInstitutionDto), page: query.page, pageSize: query.pageSize, total };
+  }
+
+  async updateInstitutionProfile(
+    admin: AuthenticatedUser,
+    id: string,
+    dto: UpdateInstitutionProfileDto,
+  ): Promise<AdminInstitutionDto> {
+    const { expectedUpdatedAt, logoUploadId, ...profile } = dto;
+    if (logoUploadId === undefined && Object.values(profile).every(value => value === undefined)) {
+      throw new BadRequestException('At least one profile field is required');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockInstitution(tx, id);
+      const current = await tx.institution.findUniqueOrThrow({
+        where: { id },
+        include: { _count: { select: { memberships: true, materials: true } } },
+      });
+      if (Date.parse(expectedUpdatedAt) !== current.updatedAt.getTime()) {
+        throw new ConflictException('Institution profile changed');
+      }
+      const { name = current.name, publicAddress = current.publicAddress } = profile;
+      if (current.status !== 'REJECTED' && (name !== current.name || publicAddress !== current.publicAddress)) {
+        await assertInstitutionIdentityAvailable(tx, name, publicAddress, id);
+      }
+      const logoKey = logoUploadId === undefined ? current.logoKey
+        : logoUploadId === null ? null : await claimInstitutionLogo(tx, admin.id, logoUploadId);
+      const fields = ['name', 'publicAddress', 'pickupInstructions', 'displayName'] as const;
+      const changedFields: string[] = fields.filter((field) => profile[field] !== undefined && profile[field] !== current[field]);
+      if (logoKey !== current.logoKey) changedFields.push('logo');
+      if (!changedFields.length) return toAdminInstitutionDto(current);
+
+      const next = await tx.institution.update({
+        where: { id },
+        data: {
+          ...profile,
+          logoKey,
+          // Two edits in one millisecond must still produce distinct tokens.
+          updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+        },
+        include: { _count: { select: { memberships: true, materials: true } } },
+      });
+      await this.audit(tx, admin, 'admin.institution_edit', { institutionId: id, metadata: { changedFields } });
+      return toAdminInstitutionDto(next);
+    });
   }
 
   /** PENDING → APPROVED (+isActive). Atomic conditional update — concurrent

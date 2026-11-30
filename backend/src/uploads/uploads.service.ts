@@ -61,7 +61,7 @@ export class UploadsService {
   /**
    * Stores a validated owner-bound image and returns the contract uploadId.
    * The Upload row tracks ownership so it can only be attached once by its
-   * owner (consumedAt set inside the donation transaction).
+   * owner (consumedAt set inside the donation or institution transaction).
    */
   async createUpload(
     user: AuthenticatedUser,
@@ -94,13 +94,10 @@ export class UploadsService {
   }
 
   /**
-   * Authorization and cache-validator resolution for serving an object
-   * (SECURITY.md): public only while the attached material is AVAILABLE at an
-   * APPROVED+active institution; otherwise the donor, the unattached upload
-   * owner, or a staff member of the material's institution. Hidden resources
-   * answer 404. This database-backed check always runs before conditional-
-   * request handling, so a cached public representation can never be re-used
-   * after a state transition without a fresh authorization decision.
+   * Anonymous reads require an available material or the current logo at an
+   * approved, active institution. Private material reads allow the donor and
+   * scoped staff. Private logo reads allow its uploader and administrators.
+   * This database-backed access check runs before cache revalidation.
    */
   async resolveAuthorizedImage(
     key: string,
@@ -117,6 +114,17 @@ export class UploadsService {
       sizeBytes: upload.sizeBytes,
       etag: immutableImageETag({ key, contentType: upload.contentType, sizeBytes: upload.sizeBytes }),
     };
+
+    const logo = await this.prisma.institution.findUnique({
+      where: { logoKey: key },
+      select: { status: true, isActive: true },
+    });
+    if (logo) {
+      if (logo.status === 'APPROVED' && logo.isActive) return { access: 'public', ...base };
+      return user && (user.role === 'ADMIN' || user.id === upload.ownerId)
+        ? { access: 'private', ...base }
+        : undefined;
+    }
 
     const material = await this.prisma.material.findFirst({
       where: { imageKey: key },

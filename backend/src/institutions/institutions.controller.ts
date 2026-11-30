@@ -27,7 +27,7 @@ export class InstitutionsController {
   @HttpCode(201)
   @ApiBearerAuth()
   @UseGuards(AccessTokenGuard)
-  @ApiOperation({ operationId: 'registerInstitution', summary: 'registerInstitution', description: 'Access: authenticated. Creates a PENDING institution (admin approval required).' })
+  @ApiOperation({ operationId: 'registerInstitution', summary: 'registerInstitution', description: 'Access: authenticated. Creates a PENDING institution (admin approval required), optionally with an own unused logo upload.' })
   register(@CurrentUser() user: AuthenticatedUser, @Body() dto: RegisterInstitutionDto): Promise<InstitutionDto> {
     return this.institutions.register(user, dto);
   }

@@ -1,10 +1,11 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { RateLimitService } from '../common/rate-limit/rate-limit.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { toInstitutionDto, type InstitutionDto } from './institution.mapper';
 import type { PageQueryDto } from './dto/page-query.dto';
 import type { RegisterInstitutionDto } from './dto/register-institution.dto';
+import { assertInstitutionIdentityAvailable, claimInstitutionLogo } from './institution-profile';
 
 export interface InstitutionPageDto {
   items: InstitutionDto[];
@@ -29,7 +30,7 @@ export class InstitutionsService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.institution.findMany({
         where,
-        orderBy: { name: 'asc' },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -71,26 +72,16 @@ export class InstitutionsService {
     // Bounded per-submitter registration rate — spam stays cheap to reject.
     this.rateLimit.assertAllowed(`institution.register:${user.id}`, REGISTER_PER_USER.limit, REGISTER_PER_USER.windowMs);
 
-    const name = dto.name.trim();
-    const address = dto.publicAddress.trim();
     const institution = await this.prisma.$transaction(async (tx) => {
-      // Advisory lock keyed on the normalized pair serializes concurrent
-      // duplicate submissions of the same institution inside this tx only.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${name.toLowerCase()}|${address.toLowerCase()}`}))`;
-      const existing = await tx.institution.findFirst({
-        where: {
-          status: { not: 'REJECTED' },
-          name: { equals: name, mode: 'insensitive' },
-          publicAddress: { equals: address, mode: 'insensitive' },
-        },
-        select: { id: true },
-      });
-      if (existing) throw new ConflictException('An institution with this name and address is already registered');
+      await assertInstitutionIdentityAvailable(tx, dto.name, dto.publicAddress);
+      const logoKey = dto.logoUploadId ? await claimInstitutionLogo(tx, user.id, dto.logoUploadId) : null;
       const created = await tx.institution.create({
         data: {
-          name,
-          publicAddress: address,
-          pickupInstructions: dto.pickupInstructions.trim(),
+          name: dto.name,
+          displayName: dto.displayName,
+          logoKey,
+          publicAddress: dto.publicAddress,
+          pickupInstructions: dto.pickupInstructions,
           status: 'PENDING',
           isActive: false,
         },

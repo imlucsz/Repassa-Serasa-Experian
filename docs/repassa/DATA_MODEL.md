@@ -5,6 +5,7 @@ UUID PKs; timestamp UTC; snake_case DB via mapping if useful. No real user data 
 |---|---|
 | User | id, email normalized UNIQUE, displayName, passwordHash, role STUDENT/STAFF/ADMIN, isActive, createdAt, updatedAt |
 | Institution | id, name, publicAddress, pickupInstructions, isActive; examples explicitly fictional |
+| Institution profile | Nullable displayName and logoKey, unique logoKey with FK to Upload.key. Registration and admin profile edits atomically attach own unused uploads and consume their upload IDs. Existing profiles start with both fields null. |
 | Membership | userId FK, institutionId FK, UNIQUE composite; STAFF only by server provisioning (enforce service) |
 | Material | id, donorId FK, institutionId FK, title, description, category enum, condition enum, imageKey nullable, status enum, version integer optimistic-concurrency token, receivedAt, receivedBy nullable FK, rejectReason nullable, createdAt, updatedAt |
 | Reservation | id, materialId FK, studentId FK, status enum, codeDigest UNIQUE, expiresAt, completedAt nullable, completedBy nullable FK, createdAt, updatedAt |
