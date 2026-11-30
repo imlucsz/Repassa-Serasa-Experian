@@ -1,0 +1,87 @@
+.institution-logo-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 14px;
+}
+
+.institution-logo-field input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.institution-logo-field :is(.button, [role='alert']) {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.institution-edit-dialog {
+  width: min(100% - 26px, 34rem);
+  max-height: min(90vh, 100% - 26px);
+  max-height: min(90dvh, 100% - 26px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: clamp(18px, 4vw, 30px);
+}
+
+.institution-edit-dialog::backdrop {
+  background: rgb(28 41 37 / 57%);
+}
+
+.institution-edit-dialog h2 {
+  margin: 0;
+  font: 400 clamp(1.9rem, 4vw, 2.5rem)/1 var(--serif);
+}
+
+.institution-edit-dialog textarea {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--forest);
+  font: 400 1rem/1.5 var(--sans);
+  resize: vertical;
+}
+
+.institution-edit-form,
+.institution-profile-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.institution-profile-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.institution-profile-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.institution-profile-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.institution-edit-conflict {
+  padding: 12px 14px;
+  border-left: 2px solid var(--emerald);
+  background: color-mix(in srgb, var(--emerald) 9%, var(--ivory));
+  overflow-wrap: anywhere;
+}
+
+.institution-edit-conflict dl {
+  display: grid;
+  gap: 8px;
+  margin-block: 10px;
+}
+
+.institution-edit-conflict dt { font-weight: 700; }
+.institution-edit-conflict dd { margin: 0; }

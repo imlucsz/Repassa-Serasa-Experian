@@ -17,6 +17,7 @@ export default defineConfig({
             'api.spec.mjs',
             'institution.spec.mjs',
             'partners.spec.mjs',
+            'institution-profile.spec.mjs',
             'stock.spec.mjs',
             'protected-photos.spec.mjs',
             'student.spec.mjs',

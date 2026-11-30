@@ -1,36 +1,47 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { registerInstitution } from '../data/admin';
 import { useAuthUser } from '../data/auth';
-import { Field } from '../ui/Field';
+import { OperationError } from '../data/operations';
 import { messageFor } from './adminShared';
+import { InstitutionProfileFields, readInstitutionProfile, useLogoUpload, type LogoChange } from './InstitutionProfileFields';
 import './admin.css';
 
 export function RegisterInstitutionPage() {
   const user = useAuthUser();
   const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [instructions, setInstructions] = useState('');
+  const [logo, setLogo] = useState<LogoChange>({ kind: 'keep' });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [done, setDone] = useState(false);
+  const flight = useRef<AbortController>(null);
+  const uploadLogo = useLogoUpload();
   useEffect(() => {
     document.title = 'Cadastrar instituição | RePassa';
+    return () => flight.current?.abort();
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (flight.current) return;
+    const profile = readInstitutionProfile(event.currentTarget);
+    const controller = new AbortController();
+    flight.current = controller;
     setPending(true);
     setError('');
+    setErrors({});
     try {
-      await registerInstitution({
-        name: name.trim(),
-        publicAddress: address.trim(),
-        pickupInstructions: instructions.trim(),
-      });
+      const logoUploadId = logo.kind === 'replace' ? await uploadLogo(logo.file, controller.signal) : undefined;
+      await registerInstitution({ ...profile, displayName: profile.displayName || undefined, logoUploadId },
+        controller.signal);
+      if (controller.signal.aborted) return;
+      setName(profile.name);
       setDone(true);
     } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof OperationError) setErrors(failure.fieldErrors ?? {});
       setError(
         failure &&
           typeof failure === 'object' &&
@@ -40,7 +51,8 @@ export function RegisterInstitutionPage() {
           : messageFor(failure),
       );
     } finally {
-      setPending(false);
+      flight.current = null;
+      if (!controller.signal.aborted) setPending(false);
     }
   }
 
@@ -80,41 +92,9 @@ export function RegisterInstitutionPage() {
         </div>
       ) : (
         <form className="admin-registration-form" onSubmit={submit} noValidate={false}>
-          <Field id="reg-name" label="Nome da instituição">
-            <input
-              id="reg-name"
-              required
-              minLength={3}
-              maxLength={120}
-              value={name}
-              autoComplete="organization"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          <Field id="reg-address" label="Endereço público">
-            <input
-              id="reg-address"
-              required
-              minLength={5}
-              maxLength={240}
-              value={address}
-              autoComplete="street-address"
-              placeholder="Rua, número, bairro — cidade"
-              onChange={(event) => setAddress(event.target.value)}
-            />
-          </Field>
-          <Field id="reg-instructions" label="Instruções de retirada">
-            <textarea
-              id="reg-instructions"
-              required
-              minLength={5}
-              maxLength={500}
-              rows={4}
-              value={instructions}
-              placeholder="Ex.: Balcão da secretaria, seg–sex das 9h às 17h."
-              onChange={(event) => setInstructions(event.target.value)}
-            />
-          </Field>
+          <fieldset className="institution-profile-fields" disabled={pending}>
+            <InstitutionProfileFields logo={logo} changeLogo={setLogo} errors={errors} />
+          </fieldset>
           {error && (
             <p className="admin-inline-error" role="alert">
               {error}

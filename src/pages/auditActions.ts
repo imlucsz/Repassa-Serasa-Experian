@@ -35,6 +35,7 @@ export const auditActions: AuditAction[] = [
   { code: 'reservation.expire', label: 'Reserva expirada', icon: CalendarClock },
   { code: 'reservation.pickup', label: 'Retirada confirmada', icon: PackageCheck },
   { code: 'admin.institution_approve', label: 'Instituição aprovada', icon: Building2 },
+  { code: 'admin.institution_edit', label: 'Perfil da instituição atualizado', icon: Building2 },
   { code: 'admin.institution_reject', label: 'Instituição recusada', icon: Building2 },
   { code: 'admin.institution_activate', label: 'Instituição reativada', icon: Building2 },
   { code: 'admin.institution_deactivate', label: 'Instituição suspensa', icon: Building2 },

@@ -7,7 +7,7 @@ const points = ['Biblioteca da Praça', 'Instituto do Vale', 'Centro de Leitura'
   pickupInstructions: 'Consulte a recepção.',
 }));
 
-const directory = (page) => page.getByRole('region', { name: 'Pontos de entrega e retirada' });
+const directory = (page) => page.getByRole('region', { name: 'Quem são nossos parceiros?' });
 const pageOf = (items) => ({ items, total: items.length, page: 1, pageSize: 50 });
 
 async function publicApi(page, list) {
@@ -26,6 +26,29 @@ async function publicApi(page, list) {
   return requests;
 }
 
+test('partner identity uses the uploaded logo and short name without displaying operational details', async ({ page }) => {
+  const point = {
+    ...points[0], displayName: 'Biblioteca Praça',
+    logoUrl: '/api/v1/uploads/46ad2292-14a0-4648-a61a-000000000009.webp',
+  };
+  await publicApi(page, route => route.fulfill({ json: pageOf([point]) }));
+  await page.route('**' + point.logoUrl, route => route.fulfill({
+    path: 'public/brand/livros-mobile.webp', contentType: 'image/webp',
+  }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const section = directory(page);
+  await section.scrollIntoViewIfNeeded();
+  const name = section.getByRole('heading', { name: point.displayName });
+  const image = section.locator('img');
+  await expect(name).toBeVisible();
+  await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBeGreaterThan(0);
+  expect((await image.boundingBox()).y).toBeLessThan((await name.boundingBox()).y);
+  await expect(section).not.toContainText(point.name);
+  await expect(section).not.toContainText(point.publicAddress);
+  await expect(section).not.toContainText(point.pickupInstructions);
+});
+
 test('directory waits until the closing section and handles zero public institutions', async ({ page }) => {
   let finish;
   const response = new Promise((resolve) => { finish = resolve; });
@@ -40,7 +63,7 @@ test('directory waits until the closing section and handles zero public institut
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole('status')).toHaveText('Consultando instituições…');
   finish();
-  await expect(section.getByRole('status')).toHaveText(/Nenhum ponto de entrega/);
+  await expect(section.getByRole('status')).toHaveText(/Nenhuma instituição parceira/);
   await expect(section.getByRole('link')).toHaveCount(0);
   await expect(section.getByRole('button')).toHaveCount(0);
   expect(requests).toEqual(['/api/v1/institutions']);
@@ -60,7 +83,7 @@ test('an inaccessible directory offers a retry and shows only the returned activ
   await expect(section.getByRole('heading', { name: points[0].name })).toBeVisible();
   await expect(section.getByRole('heading', { level: 3 })).toBeFocused();
   await expect(section.getByRole('button')).toHaveCount(0);
-  await expect(section).toContainText(points[0].publicAddress);
+  await expect(section).not.toContainText(points[0].publicAddress);
   // This second point is absent from the public response (e.g. after deactivation).
   await expect(section).not.toContainText(points[1].name);
   expect(requests).toEqual(['/api/v1/institutions', '/api/v1/institutions']);

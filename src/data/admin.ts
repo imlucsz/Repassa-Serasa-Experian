@@ -550,7 +550,39 @@ export type InstitutionRegistration = {
   name: string;
   publicAddress: string;
   pickupInstructions: string;
+  displayName?: string;
+  logoUploadId?: string;
 };
+
+export type InstitutionProfileEdit = {
+  name?: string;
+  publicAddress?: string;
+  pickupInstructions?: string;
+  displayName?: string | null;
+  logoUploadId?: string | null;
+};
+
+export function editAdminInstitution(
+  institution: AdminInstitution,
+  input: InstitutionProfileEdit,
+  signal: AbortSignal,
+) {
+  return requestOperation(
+    'admin/institutions/' + parseUuid(institution.id),
+    {
+      method: 'PATCH',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...input, expectedUpdatedAt: institution.updatedAt }),
+    },
+    (value) => {
+      const updated = parseAdminInstitution(value);
+      if (updated.id !== institution.id) throw new Error('invalid');
+      return updated;
+    },
+    200,
+  );
+}
 
 export function registerInstitution(
   input: InstitutionRegistration,
@@ -558,11 +590,7 @@ export function registerInstitution(
 ): Promise<Institution> {
   return requestOperation(
     'institutions',
-    postOperation(signal, {
-      name: input.name,
-      publicAddress: input.publicAddress,
-      pickupInstructions: input.pickupInstructions,
-    }),
+    postOperation(signal, input),
     parseInstitution,
     201,
   );
