@@ -109,7 +109,10 @@ export class ReservationsService {
       }
 
       const reservation = await this.createReservationWithRetry(tx, row.id, user.id);
-      await tx.material.update({ where: { id: row.id }, data: { status: 'RESERVED' } });
+      await tx.material.update({
+        where: { id: row.id },
+        data: { status: 'RESERVED', version: { increment: 1 } },
+      });
       await tx.auditEvent.create({
         data: {
           actorId: user.id,
@@ -179,7 +182,7 @@ export class ReservationsService {
       });
       await tx.material.update({
         where: { id: res.materialId },
-        data: { status: 'AVAILABLE' },
+        data: { status: 'AVAILABLE', version: { increment: 1 } },
       });
       await tx.auditEvent.create({
         data: {
@@ -245,7 +248,7 @@ export class ReservationsService {
       });
       await tx.material.update({
         where: { id: res.materialId },
-        data: { status: 'DELIVERED' },
+        data: { status: 'DELIVERED', version: { increment: 1 } },
       });
       await tx.auditEvent.create({
         data: {
@@ -357,7 +360,7 @@ export class ReservationsService {
     await tx.reservation.update({ where: { id: reservationId }, data: { status: 'EXPIRED' } });
     await tx.material.updateMany({
       where: { id: materialId, status: 'RESERVED' },
-      data: { status: 'AVAILABLE' },
+      data: { status: 'AVAILABLE', version: { increment: 1 } },
     });
     await tx.auditEvent.create({
       data: {

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Institution, User } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -373,15 +373,32 @@ export class AdminService {
       : query.action
         ? { equals: query.action }
         : undefined;
+    const from = query.from ? new Date(query.from) : undefined;
+    const to = query.to ? new Date(query.to) : undefined;
+    if (from && to && from.getTime() > to.getTime()) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        fieldErrors: { to: ['must be after or equal to from'] },
+      });
+    }
     const where: Prisma.AuditEventWhereInput = {
       ...(action ? { action } : {}),
       ...(query.institutionId ? { institutionId: query.institutionId } : {}),
       ...(query.actorId ? { actorId: query.actorId } : {}),
+      ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.auditEvent.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        // One bounded relational page (max 50): labels are current directory
+        // values for readability, not immutable event-time snapshots.
+        include: {
+          actor: { select: { id: true, displayName: true } },
+          institution: { select: { id: true, name: true } },
+          material: { select: { id: true, title: true } },
+          reservation: { select: { id: true, status: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

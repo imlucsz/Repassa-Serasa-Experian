@@ -18,6 +18,7 @@ export interface MaterialDto {
 export interface ManagedMaterialDto extends MaterialDto {
   receivedAt: string | null;
   rejectReason: string | null;
+  version: number;
   updatedAt: string;
 }
 
@@ -47,6 +48,7 @@ export function toManagedMaterialDto(material: MaterialWithInstitution): Managed
     ...toMaterialDto(material),
     receivedAt: material.receivedAt?.toISOString() ?? null,
     rejectReason: material.rejectReason ?? null,
+    version: material.version,
     updatedAt: material.updatedAt.toISOString(),
   };
 }

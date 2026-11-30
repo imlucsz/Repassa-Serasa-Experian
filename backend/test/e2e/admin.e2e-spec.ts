@@ -646,5 +646,99 @@ describe('Admin endpoints (e2e, real Postgres)', () => {
       expect(events.items[0].action).toBe('admin.institution_approve');
       expect(events.items[0].actorId).toBe(adminId);
     });
+
+    it('enriches audit events relationally, sanitizes details and keeps deterministic ordering', async () => {
+      const { token } = await adminToken();
+      const actor = await createUser('actor@t.dev', 'STAFF');
+      const student = await createUser('student@t.dev', 'STUDENT');
+      const inst = await createInstitution('APPROVED', true);
+      const material = await prisma.material.create({
+        data: {
+          donorId: student.id,
+          institutionId: inst.id,
+          title: 'Livro auditável de teste',
+          description: 'Descrição longa o suficiente para auditoria.',
+          category: 'BOOK',
+          condition: 'GOOD',
+          status: 'RESERVED',
+        },
+      });
+      const reservation = await prisma.reservation.create({
+        data: {
+          materialId: material.id,
+          studentId: student.id,
+          status: 'ACTIVE',
+          codeDigest: `dg-${material.id}`,
+          expiresAt: new Date(Date.now() + 3600000),
+        },
+      });
+      const createdAt = new Date('2026-11-28T12:00:00.000Z');
+      const sensitive = {
+        safe: 'valor legível',
+        passwordHash: 'hash-value-secret',
+        pickupCode: 'ABCD-EFGH-JKLM',
+        imageKey: 'private-object-key',
+        nested: { token: 'token-value-secret', reason: 'motivo operacional' },
+      };
+      const first = await prisma.auditEvent.create({
+        data: {
+          actorId: actor.id,
+          institutionId: inst.id,
+          materialId: material.id,
+          reservationId: reservation.id,
+          action: 'test.audit_enriched',
+          metadata: sensitive,
+          createdAt,
+        },
+      });
+      const second = await prisma.auditEvent.create({
+        data: { actorId: actor.id, action: 'test.audit_enriched', createdAt },
+      });
+
+      const res = await req('GET', '/api/v1/admin/audit-events?action=test.', { headers: authed(token) });
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as PageBody;
+      expect(page.total).toBe(2);
+      const expectedOrder = [first.id, second.id].sort().reverse();
+      expect(page.items.map((item) => item.id)).toEqual(expectedOrder);
+
+      const enriched = page.items.find((item) => item.id === first.id) as Record<string, any>;
+      expect(enriched.actor).toEqual({ id: actor.id, displayName: 'Pessoa Teste' });
+      expect(enriched.institution.name).toContain('APPROVED');
+      expect(enriched.material).toEqual({ id: material.id, title: 'Livro auditável de teste' });
+      expect(enriched.reservation).toEqual({ id: reservation.id, status: 'ACTIVE' });
+      expect(enriched.details.safe).toBe('valor legível');
+      expect(enriched.details.nested.reason).toBe('motivo operacional');
+      expect(enriched.metadata).toEqual(enriched.details);
+      const serialized = JSON.stringify(enriched);
+      for (const forbidden of ['hash-value-secret', 'ABCD-EFGH-JKLM', 'private-object-key', 'token-value-secret', 'passwordHash', 'pickupCode', 'imageKey']) {
+        expect(serialized).not.toContain(forbidden);
+      }
+    });
+
+    it('filters audit events by institution, actor and inclusive date range with pagination', async () => {
+      const { token } = await adminToken();
+      const actor = await createUser('range@t.dev', 'ADMIN');
+      const other = await createUser('other@t.dev', 'ADMIN');
+      const inst = await createInstitution('APPROVED', true);
+      const mk = (actorId: string, institutionId: string | null, createdAt: string) =>
+        prisma.auditEvent.create({
+          data: { actorId, institutionId: institutionId ?? undefined, action: 'test.range', createdAt: new Date(createdAt) },
+        });
+      await mk(actor.id, inst.id, '2026-11-01T10:00:00.000Z');
+      const inRange = await mk(actor.id, inst.id, '2026-11-10T10:00:00.000Z');
+      await mk(other.id, inst.id, '2026-11-10T11:00:00.000Z');
+      await mk(actor.id, null, '2026-11-10T12:00:00.000Z');
+
+      const path = `/api/v1/admin/audit-events?action=test.range&institutionId=${inst.id}&actorId=${actor.id}&from=2026-11-05T00:00:00.000Z&to=2026-11-15T00:00:00.000Z&pageSize=10`;
+      const res = await req('GET', path, { headers: authed(token) });
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as PageBody;
+      expect(page.total).toBe(1);
+      expect(page.items[0].id).toBe(inRange.id);
+
+      const bad = await req('GET', '/api/v1/admin/audit-events?from=2026-11-15T00:00:00.000Z&to=2026-11-05T00:00:00.000Z', { headers: authed(token) });
+      expect(bad.status).toBe(400);
+    });
   });
 });

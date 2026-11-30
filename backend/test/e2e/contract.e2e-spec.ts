@@ -42,6 +42,7 @@ describe('Generated OpenAPI surface (e2e)', () => {
       'get /api/v1/me/donations': 'listMyDonations',
       'post /api/v1/donations/{id}/cancel': 'cancelDonation',
       'get /api/v1/institutions/{institutionId}/materials': 'institutionMaterials',
+      'patch /api/v1/institutions/{institutionId}/materials/{id}': 'editMaterial',
       'post /api/v1/institutions/{institutionId}/materials/{id}/receive': 'receiveDonation',
       'post /api/v1/institutions/{institutionId}/materials/{id}/reject': 'rejectDonation',
       'post /api/v1/institutions': 'registerInstitution',

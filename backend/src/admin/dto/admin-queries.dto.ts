@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 import { InstitutionStatus, MaterialStatus, ReservationStatus, Role } from '@prisma/client';
 import { PageQueryDto } from '../../institutions/dto/page-query.dto';
 
@@ -79,4 +79,14 @@ export class AdminAuditQueryDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()
   actorId?: string;
+
+  /** Inclusive UTC ISO-8601 lower bound for createdAt. */
+  @IsOptional()
+  @IsISO8601()
+  from?: string;
+
+  /** Inclusive UTC ISO-8601 upper bound for createdAt. */
+  @IsOptional()
+  @IsISO8601()
+  to?: string;
 }

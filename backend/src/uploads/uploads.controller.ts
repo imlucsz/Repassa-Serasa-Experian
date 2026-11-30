@@ -16,9 +16,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AccessTokenGuard } from '../auth/guards/access-token.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { StorageService } from './storage.service';
-import { UploadsService } from './uploads.service';
+import { ifNoneMatchMatches, UploadsService } from './uploads.service';
 
 const NOT_FOUND = 'Not found';
+const PUBLIC_IMAGE_CACHE_CONTROL = 'private, no-cache, max-age=0, must-revalidate';
 
 @ApiTags('uploads')
 @Controller('uploads')
@@ -68,15 +69,36 @@ export class UploadsController {
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<FastifyReply> {
+    // Authentication/authorization are deliberately resolved before any
+    // conditional-request logic; visibility is therefore always current.
     const user = await this.uploads.tryAuthenticate(request.headers.authorization);
-    const access = await this.uploads.serveAuthorization(key, user);
-    const body = access ? await this.storage.getObject(key) : undefined;
-    if (!access || !body) throw new NotFoundException(NOT_FOUND);
+    const image = await this.uploads.resolveAuthorizedImage(key, user);
+    if (!image) throw new NotFoundException(NOT_FOUND);
 
-    const contentType = await this.uploads.contentTypeFor(key);
-    return reply
-      .header('content-type', contentType)
-      .header('x-content-type-options', 'nosniff')
-      .send(body);
+    // Narrow cache exception: only currently public image content and only
+    // for requests that do not carry credentials. Private/denied/error
+    // responses keep the global no-store policy. Vary prevents an anonymous
+    // cache entry from being selected for a credentialed request.
+    const cacheablePublic = image.access === 'public' && request.headers.authorization === undefined;
+    if (cacheablePublic && ifNoneMatchMatches(request.headers['if-none-match'] as string | undefined, image.etag)) {
+      return reply
+        .code(304)
+        .header('cache-control', PUBLIC_IMAGE_CACHE_CONTROL)
+        .header('etag', image.etag)
+        .header('vary', 'Authorization')
+        .send();
+    }
+
+    const body = await this.storage.getObject(key);
+    if (!body) throw new NotFoundException(NOT_FOUND);
+
+    reply.header('content-type', image.contentType).header('x-content-type-options', 'nosniff');
+    if (cacheablePublic) {
+      reply
+        .header('cache-control', PUBLIC_IMAGE_CACHE_CONTROL)
+        .header('etag', image.etag)
+        .header('vary', 'Authorization');
+    }
+    return reply.send(body);
   }
 }

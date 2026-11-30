@@ -1,13 +1,53 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { normalizeClientIp } from '../common/rate-limit/ip';
 import { RateLimitService } from '../common/rate-limit/rate-limit.service';
 import { TokenService } from '../auth/token.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { StorageService, type StoredImage } from './storage.service';
+import { OBJECT_KEY_PATTERN } from './object-store';
 import { UPLOAD_RATE_PER_IP, UPLOAD_RATE_PER_USER } from './upload-policy';
 
 const BEARER_PATTERN = /^Bearer\s+(\S+)$/i;
+const IMAGE_ETAG_DOMAIN = 'repassa-image-object-v1\0';
+
+export interface AuthorizedImage {
+  access: 'public' | 'private';
+  contentType: string;
+  sizeBytes: number;
+  etag: string;
+}
+
+/**
+ * Strong validator for an immutable processed object. Random keys are created
+ * once, storage drivers forbid overwrite (`x-upsert=false` / `wx`), and no
+ * update/delete object API exists. Size and content type are the verified
+ * post-reencode values persisted with the Upload row.
+ */
+export function immutableImageETag(upload: { key: string; contentType: string; sizeBytes: number }): string {
+  const digest = createHash('sha256')
+    .update(IMAGE_ETAG_DOMAIN)
+    .update(upload.key, 'utf8')
+    .update('\0')
+    .update(upload.contentType, 'utf8')
+    .update('\0')
+    .update(String(upload.sizeBytes), 'utf8')
+    .digest('base64url');
+  return `"${digest}"`;
+}
+
+/** RFC weak comparison used by If-None-Match for safe retrieval methods. */
+export function ifNoneMatchMatches(header: string | string[] | undefined, etag: string): boolean {
+  if (!header) return false;
+  const candidates = Array.isArray(header) ? header.join(',') : header;
+  return candidates.split(',').some((rawCandidate) => {
+    const candidate = rawCandidate.trim();
+    if (candidate === '*') return true;
+    const comparable = candidate.startsWith('W/') ? candidate.slice(2).trim() : candidate;
+    return comparable === etag;
+  });
+}
 
 @Injectable()
 export class UploadsService {
@@ -54,36 +94,58 @@ export class UploadsService {
   }
 
   /**
-   * Authorization for serving an object (SECURITY.md): public only while the
-   * attached material is AVAILABLE; otherwise the donor, the upload owner, or
-   * a staff member of the material's institution. Hidden resources answer 404.
+   * Authorization and cache-validator resolution for serving an object
+   * (SECURITY.md): public only while the attached material is AVAILABLE at an
+   * APPROVED+active institution; otherwise the donor, the unattached upload
+   * owner, or a staff member of the material's institution. Hidden resources
+   * answer 404. This database-backed check always runs before conditional-
+   * request handling, so a cached public representation can never be re-used
+   * after a state transition without a fresh authorization decision.
    */
-  async serveAuthorization(
+  async resolveAuthorizedImage(
     key: string,
     user: AuthenticatedUser | undefined,
-  ): Promise<'public' | 'private' | undefined> {
+  ): Promise<AuthorizedImage | undefined> {
+    if (!OBJECT_KEY_PATTERN.test(key)) return undefined;
+    const upload = await this.prisma.upload.findUnique({
+      where: { key },
+      select: { ownerId: true, contentType: true, sizeBytes: true },
+    });
+    if (!upload) return undefined;
+    const base = {
+      contentType: upload.contentType,
+      sizeBytes: upload.sizeBytes,
+      etag: immutableImageETag({ key, contentType: upload.contentType, sizeBytes: upload.sizeBytes }),
+    };
+
     const material = await this.prisma.material.findFirst({
       where: { imageKey: key },
-      select: { status: true, donorId: true, institutionId: true },
+      select: {
+        status: true,
+        donorId: true,
+        institutionId: true,
+        institution: { select: { status: true, isActive: true } },
+      },
     });
-    if (material?.status === 'AVAILABLE') return 'public';
+    if (
+      material?.status === 'AVAILABLE' &&
+      material.institution.status === 'APPROVED' &&
+      material.institution.isActive
+    ) {
+      return { access: 'public', ...base };
+    }
     if (!user) return undefined;
 
     if (material) {
-      if (material.donorId === user.id) return 'private';
+      if (material.donorId === user.id) return { access: 'private', ...base };
       const membership = await this.prisma.membership.findUnique({
         where: { userId_institutionId: { userId: user.id, institutionId: material.institutionId } },
         select: { id: true },
       });
-      if (membership) return 'private';
-      return undefined;
+      return membership ? { access: 'private', ...base } : undefined;
     }
 
-    const upload = await this.prisma.upload.findUnique({
-      where: { key },
-      select: { ownerId: true, contentType: true },
-    });
-    return upload?.ownerId === user.id ? 'private' : undefined;
+    return upload.ownerId === user.id ? { access: 'private', ...base } : undefined;
   }
 
   /** Best-effort bearer authentication for the optionally-public serve route. */
@@ -106,12 +168,4 @@ export class UploadsService {
     return { id: user.id, email: user.email, displayName: user.displayName, role: user.role };
   }
 
-  async contentTypeFor(key: string): Promise<string> {
-    const upload = await this.prisma.upload.findUnique({
-      where: { key },
-      select: { contentType: true },
-    });
-    if (!upload) throw new NotFoundException('Not found');
-    return upload.contentType;
-  }
 }

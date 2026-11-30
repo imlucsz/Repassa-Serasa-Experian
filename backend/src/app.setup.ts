@@ -71,12 +71,14 @@ export async function configureApp(
     },
   });
 
-  // Private/auth responses must not be cached; apply uniformly to the API surface.
+  // Private/auth responses must not be cached. The only exception is the
+  // explicitly controlled public-image success/304 path, which sets its own
+  // private revalidation policy after authorization; everything else remains no-store.
   app
     .getHttpAdapter()
     .getInstance()
     .addHook('onSend', (request, reply, _payload, done) => {
-      if (request.url.startsWith(`/${API_PREFIX}`)) {
+      if (request.url.startsWith(`/${API_PREFIX}`) && !reply.hasHeader('cache-control')) {
         void reply.header('cache-control', 'no-store');
       }
       done();

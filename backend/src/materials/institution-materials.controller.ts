@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -19,7 +20,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { MaterialsService } from './materials.service';
 import type { ManagedMaterialDto } from './material.mapper';
-import { RejectDto } from './dto/donation.dto';
+import { EditMaterialDto, RejectDto } from './dto/donation.dto';
 import { ManagedMaterialQueryDto } from './dto/material-query.dto';
 
 /**
@@ -45,6 +46,17 @@ export class InstitutionMaterialsController {
     @Query() query: ManagedMaterialQueryDto,
   ) {
     return this.materials.listInstitutionMaterials(institutionId, query);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ operationId: 'editMaterial', summary: 'editMaterial', description: 'Membership-scoped correction of title, description, category or condition while PENDING_RECEIPT or AVAILABLE; optimistic version required.' })
+  edit(
+    @CurrentUser() staff: AuthenticatedUser,
+    @Param('institutionId', ParseUUIDPipe) institutionId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EditMaterialDto,
+  ): Promise<ManagedMaterialDto> {
+    return this.materials.editMaterial(staff, institutionId, id, dto);
   }
 
   @Post(':id/receive')

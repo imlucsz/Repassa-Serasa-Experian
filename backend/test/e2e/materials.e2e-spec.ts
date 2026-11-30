@@ -23,6 +23,7 @@ interface ManagedMaterial {
   createdAt: string;
   receivedAt: string | null;
   rejectReason: string | null;
+  version: number;
   updatedAt: string;
 }
 
@@ -158,7 +159,7 @@ describe('Donations, stock and public catalog (e2e, real Postgres)', () => {
       expect(body.imageUrl).toBeNull();
       expect(body.institution.id).toBe(inst.id);
       expect(Object.keys(body).sort()).toEqual(
-        ['id', 'title', 'description', 'category', 'condition', 'imageUrl', 'institution', 'status', 'createdAt', 'receivedAt', 'rejectReason', 'updatedAt'].sort(),
+        ['id', 'title', 'description', 'category', 'condition', 'imageUrl', 'institution', 'status', 'createdAt', 'receivedAt', 'rejectReason', 'version', 'updatedAt'].sort(),
       );
 
       const row = await prisma.material.findUniqueOrThrow({ where: { id: body.id } });
